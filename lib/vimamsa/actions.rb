@@ -255,6 +255,8 @@ ACTION_ALIASES = {
   fexp_delete_file: "fexp.delete_file",
   fexp_paste_files: "fexp.paste_files",
   fexp_quit: "fexp.quit",
+  fexp_toggle_preview: "fexp.toggle_preview",
+  fexp_mark_delete: "fexp.mark_delete",
   bmgr_select: "bmgr.select",
   bmgr_close: "bmgr.close",
   bmark_select: "bmark.select",

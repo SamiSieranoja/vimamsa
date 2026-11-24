@@ -9,6 +9,10 @@ class FileManager
     @buf = nil
     @cut_files = []
     @copied_files = []
+    @marked = [] # full paths marked for deletion ("fexp d"), deleted on enter
+    @preview = false   # show the start of the file under the cursor in column 2
+    @preview_buf = nil
+    @preview_file = nil
   end
 
   def self.chdir_parent()
@@ -33,7 +37,9 @@ class FileManager
     reg_act("file.explorer", proc { FileManager.new.run; vma.kbd.set_mode(:file_exp) }, "File selector")
 
     reg_act("fexp.chdir_parent", proc { FileManager.chdir_parent }, "File selector")
-    reg_act("fexp.select", proc { buf.module.select_line }, "")
+    reg_act("fexp.select", proc { buf.module.select_line }, "Open file / enter directory, or delete the marked files")
+    reg_act("fexp.mark_delete", proc { FileManager.with_cur { |fm| fm.mark_delete } },
+            "Mark the file (or the selected lines) for deletion; enter deletes")
 
     reg_act("fexp.sort_mtime", proc { FileManager.with_cur { |fm| fm.sort_mtime } }, "Sort based on time")
     reg_act("fexp.sort_fname", proc { FileManager.with_cur { |fm| fm.sort_fname } }, "Sort based on file name")
@@ -45,6 +51,15 @@ class FileManager
 
     vma.kbd.add_minor_mode("fexp", :file_exp, :command)
 
+    reg_act("fexp.toggle_preview", proc { FileManager.with_cur { |fm| fm.toggle_preview } },
+            "Preview the file under the cursor in the other column")
+    bindkey "fexp o p", "fexp.toggle_preview"
+
+    bindkey "fexp d", "fexp.mark_delete"
+    # Visual mode is not a fexp mode: the condition keeps the binding to the
+    # file selector's buffer (and wins over the plain "V d")
+    bindkey "V d(vma.buf.module.class==Vimamsa::FileManager)", "fexp.mark_delete"
+
     bindkey "fexp o m", "fexp.sort_mtime"
     bindkey "fexp o f", "fexp.sort_fname"
 
@@ -55,9 +70,8 @@ class FileManager
       reg_act("fexp.delete_file", proc { FileManager.with_cur { |fm| fm.delete_file } }, "Delete current file")
       reg_act("fexp.paste_files", proc { FileManager.with_cur { |fm| fm.paste_files } }, "Move previously cut files here")
 
-      bindkey "fexp d d", "fexp.cut_file"
+      bindkey "fexp x", "fexp.cut_file" # "d" marks for deletion
       bindkey "fexp y y", "fexp.copy_file"
-      bindkey "fexp d D", "fexp.delete_file"
       bindkey "fexp p p", "fexp.paste_files"
     end
 
@@ -148,27 +162,116 @@ class FileManager
 
   def delete_file_confirmed(*args)
     debug args, 2
-    fn = @file_to_delete
-    message "Deleting file #{fn}"
-    # FileUtils.remove_file(fn)
-    FileUtils.remove_entry_secure(fn, force = false)
+    for fn in @files_to_delete.to_a
+      message "Deleting file #{fn}"
+      FileUtils.remove_entry_secure(fn, force = false)
+    end
+    @marked -= @files_to_delete.to_a
+    @files_to_delete = nil
     refresh
   end
 
+  # The file under the cursor, or in visual mode every file on the selected lines
   def delete_file
-    fn = cur_file
-    if File.file?(fn)
-      @file_to_delete = fn #TODO: set as parameter to confirm_box
-      Gui.confirm("Delete the file? \r #{fn}",
-                  self.method("delete_file_confirmed"))
-    elsif File.directory?(fn)
-      @file_to_delete = fn #TODO: set as parameter to confirm_box
-      Gui.confirm("Delete the directory? \r #{fn}",
-                  self.method("delete_file_confirmed"))
-    else
-      message "Can't delete #{fn}"
+    fns = @buf.visual_mode? ? selected_files : [cur_file].compact
+    @buf.end_visual_mode if @buf.visual_mode?
+    fns = fns.select { |fn| File.file?(fn) || File.directory?(fn) }
+    if fns.empty?
+      message "Nothing to delete"
+      return
     end
+    @files_to_delete = fns #TODO: set as parameter to confirm_box
+    if fns.size == 1
+      what = File.directory?(fns[0]) ? "directory" : "file"
+      Gui.confirm("Delete the #{what}? \r #{fns[0]}", self.method("delete_file_confirmed"))
+    else
+      shown = fns.first(10).map { |fn| File.basename(fn) + (File.directory?(fn) ? "/" : "") }
+      shown << "... (#{fns.size - 10} more)" if fns.size > 10
+      Gui.confirm("Delete #{fns.size} files/directories in #{@ld}? \r #{shown.join("\r ")}",
+                  self.method("delete_file_confirmed"))
+    end
+  end
 
+  # --- Marking for deletion --------------------------------------------------
+  # "d" toggles the mark of the file under the cursor (or of every file on the
+  # selected lines in visual mode) and moves to the line below. Enter (select_line)
+  # then asks to delete the marked files.
+
+  attr_reader :marked
+
+  def mark_delete
+    if @buf.visual_mode?
+      fns = selected_files
+      @buf.end_visual_mode
+      # All selected become marked, unless all of them already were
+      if fns.all? { |fn| @marked.include?(fn) }
+        @marked -= fns
+      else
+        @marked |= fns
+      end
+    else
+      fn = cur_file
+      if fn && !@buf.get_current_line.strip.empty? && File.basename(fn) != ".."
+        @marked.include?(fn) ? @marked.delete(fn) : (@marked << fn)
+      end
+      if @buf.lpos + 1 < @buf.line_ends.size
+        @buf.set_line_and_column_pos(@buf.lpos + 1, 0)
+      end
+    end
+    show_marks
+    message(@marked.empty? ? "No files marked" : "#{@marked.size} marked for deletion, enter to delete")
+  end
+
+  def apply_deletions
+    @marked.select! { |fn| File.exist?(fn) || File.symlink?(fn) }
+    if @marked.empty?
+      show_marks
+      return
+    end
+    @files_to_delete = @marked.dup
+    names = @files_to_delete.map { |fn|
+      n = File.dirname(fn) == @ld ? File.basename(fn) : fn
+      File.directory?(fn) ? "#{n}/" : n
+    }
+    shown = names.first(15)
+    shown << "... (#{names.size - 15} more)" if names.size > 15
+    Gui.confirm("Delete #{names.size} marked file#{names.size > 1 ? "s" : ""}? \r #{shown.join("\r ")}",
+                self.method("delete_file_confirmed"))
+  end
+
+  # Marked lines in the current directory are shown in red, struck through
+  def show_marks
+    view = vma.gui.buffers[@buf.id]
+    return if view.nil?
+    vbuf = view.buffer
+    tag = vbuf.tag_table.lookup("fexp_marked")
+    if tag.nil?
+      tag = vbuf.create_tag("fexp_marked")
+      tag.foreground = theme_color(:fexp_marked_fg)
+      tag.strikethrough = true
+    end
+    vbuf.remove_tag(tag, vbuf.start_iter, vbuf.end_iter)
+    @buf.to_s.lines.each_with_index { |l, i|
+      next if i < @header.size
+      next if !@marked.include?(fullp(l.chomp))
+      r = @buf.line_range(i, 1)
+      vbuf.apply_tag(tag, vbuf.get_iter_at(:offset => r.begin), vbuf.get_iter_at(:offset => r.last))
+    }
+  end
+
+  # Files and directories on the lines of the visual selection (not "..")
+  def selected_files
+    r = @buf.get_visual_mode_range
+    l1 = @buf.get_line_pos(r.begin)
+    l2 = @buf.get_line_pos(r.end)
+    fns = []
+    for lnum in l1..l2
+      next if lnum < @header.size
+      name = @buf[@buf.line_range(lnum, 1)].chomp
+      next if name.strip.empty? || name == ".."
+      fns << fullp(name)
+    end
+    fns
   end
 
   # Main inteface, show contents of current dir
@@ -250,6 +353,7 @@ class FileManager
       # Hilight works only if done after buffer is drawn
       run_as_idle proc { Gui.hilight_range(vma.buf, r, color: theme_color(:search_jump)) }
     end
+    show_marks if !@marked.empty?
   end
 
   def fullp(fn)
@@ -261,6 +365,8 @@ class FileManager
     lpos = @buf.lpos
     # cpos = @buf.cpos
     dir_to_buf(@ld)
+    # The list can be shorter now (files deleted)
+    lpos = lpos.clamp(0, [@buf.line_ends.size - 1, 0].max)
     @buf.set_line_and_column_pos(lpos, 0)
   end
 
@@ -274,6 +380,10 @@ class FileManager
     # return if @buf.lpos < @header.size
     # debug "def select_line"
     # fn = fullp(@buf.get_current_line[0..-2])
+    if !@marked.empty?
+      apply_deletions
+      return
+    end
     fn = cur_file
     return if fn.nil?
     if File.directory?(fn)
@@ -282,6 +392,7 @@ class FileManager
       # elsif vma.can_open_extension?(fn)
       # jump_to_file(fn)
     elsif file_is_text_file(fn)
+      close_preview
       # bufs.close_current_buffer
       jump_to_file(fn)
       # vma.buffers.set_current_buffer(idx)
@@ -292,7 +403,129 @@ class FileManager
   end
 
   def quit
+    close_preview
     @buf.close
+  end
+
+  # --- Preview ---------------------------------------------------------------
+  # With preview on, the other column shows the beginning of the file (or the
+  # entries of the directory) under the cursor. The file is not opened: the
+  # text goes to a scratch buffer that is closed with the preview.
+
+  PREVIEW_MAX_LINES = 200
+  PREVIEW_MAX_BYTES = 64 * 1024
+
+  attr_reader :preview_buf
+
+  def preview?
+    @preview
+  end
+
+  def toggle_preview
+    if @preview
+      close_preview
+      message("File preview off")
+    else
+      vma.gui.set_two_column if !vma.gui.two_column
+      @preview = true
+      message("File preview on")
+      update_preview
+    end
+  end
+
+  # Called by Buffer#set_pos whenever the cursor of the file list moves
+  def cursor_moved
+    update_preview if @preview
+  end
+
+  def update_preview
+    return if !@preview || @buf.nil?
+    if !vma.gui.two_column # the other column was closed meanwhile
+      close_preview
+      return
+    end
+    fn = cur_file
+    fn = nil if fn && @buf.get_current_line.strip.empty?
+    return if fn == @preview_file && !@preview_buf.nil?
+    @preview_file = fn
+
+    if @preview_buf.nil? || bufs.get_buffer_by_id(@preview_buf.id).nil?
+      @preview_buf = create_new_buffer("\n", "preview", false)
+    end
+    @preview_buf.set_content(preview_text(fn))
+    set_preview_language(fn)
+    w2 = vma.gui.windows[2]
+    if w2 && w2[:sw].child != vma.gui.buffers[@preview_buf.id]
+      vma.gui.set_buffer_to_window(@preview_buf.id, 2)
+    end
+  end
+
+  def preview_text(fn)
+    return "" if fn.nil?
+    if File.directory?(fn)
+      begin
+        ents = Dir.children(fn).reject { |x| x[0] == "." }.sort
+      rescue SystemCallError => e
+        return "[#{e.message}]"
+      end
+      ents = ents.map { |x| File.directory?(File.join(fn, x)) ? "#{x}/" : x }
+      more = ents.size > PREVIEW_MAX_LINES ? "\n[... #{ents.size - PREVIEW_MAX_LINES} more]" : ""
+      return ents[0, PREVIEW_MAX_LINES].join("\n") + more
+    end
+    return "[not a regular file]" if !File.file?(fn)
+    return "[not readable]" if !File.readable?(fn)
+    size = File.size(fn)
+    return "[empty file]" if size == 0
+    str = File.open(fn, "rb") { |f| f.read(PREVIEW_MAX_BYTES) }.to_s
+    str.force_encoding("UTF-8")
+    # A cut in the middle of a multi-byte char is not a sign of a binary file
+    str = str.scrub("") if size > PREVIEW_MAX_BYTES && !str.valid_encoding?
+    if !str.valid_encoding? || str.include?("\0")
+      return "[binary file, #{size} bytes]"
+    end
+    lines = str.lines
+    truncated = size > PREVIEW_MAX_BYTES || lines.size > PREVIEW_MAX_LINES
+    str = lines[0, PREVIEW_MAX_LINES].join
+    str << "\n" if str[-1] != "\n"
+    str << "[...]" if truncated
+    str
+  rescue SystemCallError, IOError => e
+    "[#{e.message}]"
+  end
+
+  # Syntax highlighting by the file name, as when the file is opened
+  def set_preview_language(fn)
+    view = vma.gui.buffers[@preview_buf.id]
+    return if view.nil?
+    lang = nil
+    if fn && File.file?(fn)
+      lm = GtkSource::LanguageManager.new
+      lm.set_search_path(lm.search_path << ppath("lang/"))
+      lang = lm.guess_language(fn)
+    end
+    view.buffer.language = lang
+    view.buffer.highlight_syntax = !lang.nil?
+  end
+
+  # Turn preview off and give the other column back its previous buffer
+  def close_preview
+    @preview = false
+    @preview_file = nil
+    pb = @preview_buf
+    @preview_buf = nil
+    return if pb.nil? || bufs.get_buffer_by_id(pb.id).nil?
+    shown = vma.gui.two_column && vma.gui.windows[2] &&
+            vma.gui.windows[2][:sw].child == vma.gui.buffers[pb.id]
+    bufs.close_other_buffer(pb.id)
+    if shown
+      last = bufs.get_last_visited_id
+      if last && last != @buf&.id
+        vma.gui.set_buffer_to_window(last, 2)
+      else
+        bf = create_new_buffer("\n\n", "buff", false)
+        vma.gui.set_buffer_to_window(bf.id, 2)
+      end
+    end
   end
 end
 end # module Vimamsa

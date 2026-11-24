@@ -12,7 +12,7 @@ require "rbconfig"
 class TestCustomTwoPhase < VmaTest
   CUSTOM_RB = <<~'RUBY'
     # Phase 1: must be visible to FileManager.init, which registers the
-    # experimental fexp bindings ("fexp d d" etc.) only when this is set.
+    # experimental fexp bindings ("fexp x" etc.) only when this is set.
     cnf.fexp.experimental = true
 
     # Phase 2: the fexp mode does not exist while the body of this file runs.
@@ -30,7 +30,7 @@ class TestCustomTwoPhase < VmaTest
       end
 
       def test_phase1_settings_reached_module_init
-        assert_eq ["fexp d d"], paths_of("fexp.cut_file"),
+        assert_eq ["fexp x"], paths_of("fexp.cut_file"),
           "cnf.fexp.experimental from the body of custom.rb should reach FileManager.init"
       end
 

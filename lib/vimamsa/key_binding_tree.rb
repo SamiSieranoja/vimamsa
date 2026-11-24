@@ -659,6 +659,9 @@ class KeyBindingTree
       end
 
       if s_act.any? and !state_with_children.any?
+        # A binding with a condition that holds ("V d(rule)") is more specific
+        # than the same key without one ("V d"), whichever was bound first
+        s_act = s_act.each_with_index.sort_by { |x, i| [x.eval_rule.to_s.empty? ? 1 : 0, i] }.map(&:first)
         wildcard = !eval_s.nil? # matched a "<char>" or /regexp/ key
         eval_s = s_act.first.action if eval_s == nil
         # if eval_s.to_s.match(/end_recording/)

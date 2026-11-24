@@ -51,6 +51,9 @@ class Buffer < String
     calculate_line_and_column_pos
 
     check_if_modified_outside
+    # Lets a buffer's module follow the cursor (e.g. the file preview of
+    # FileManager)
+    @module.cursor_moved if @module.respond_to?(:cursor_moved)
     # Actions often end in set_pos; a false return would keep them out of
     # macro recordings and abort macro playback.
     return true

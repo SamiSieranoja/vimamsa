@@ -102,6 +102,7 @@ THEME_COLOR_DEFAULTS = {
   # text-highlight helpers (Gui.hilight_range / highlight_match defaults + callers)
   highlight_default: "#aa0000ff", # generic range highlight
   search_jump:       "#4488ffff", # jump-to-match highlight (file_manager)
+  fexp_marked_fg:    "#e05c5c",   # files marked for deletion (file_manager)
   buffer_switch:     "#666666ff", # buffer-switch highlight (buffer_manager)
 }
 
