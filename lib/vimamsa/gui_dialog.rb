@@ -1,9 +1,12 @@
 
 module Vimamsa
 module Gui
-  def self.confirm(title, callback, param: nil)
+  # list: items (strings) shown under the title in a scrollable list, e.g.
+  # the files a delete is about to remove. up/down/pageup/pagedown browse it.
+  def self.confirm(title, callback, param: nil, list: nil)
     params = {}
     params["title"] = title
+    params["list"] = list if list
     params["inputs"] = {}
     params["inputs"]["yes_btn"] = { :label => "Yes", :type => :button, :default_focus => true }
     params[:callback] = callback

@@ -338,6 +338,8 @@ def form_input_setup
   }, "Form: delete the char at the cursor (in a list: the item, if it can be)")
   reg_act("form.up", proc { FormInput.current&.key_handlers&.[](:up)&.call }, "Form: previous item of the list")
   reg_act("form.down", proc { FormInput.current&.key_handlers&.[](:down)&.call }, "Form: next item of the list")
+  reg_act("form.page_up", proc { FormInput.current&.key_handlers&.[](:page_up)&.call }, "Form: a page up in the list")
+  reg_act("form.page_down", proc { FormInput.current&.key_handlers&.[](:page_down)&.call }, "Form: a page down in the list")
   reg_act("form.left", f.call { |x| x.move_to(x.pos - 1) }, "Form: cursor left")
   reg_act("form.right", f.call { |x| x.move_to(x.pos + 1) }, "Form: cursor right")
   reg_act("form.home", f.call { |x| x.move_to(0) }, "Form: cursor to the start of the field")
@@ -364,6 +366,8 @@ def form_input_setup
     "F esc" => "form.cancel",
     "F up" => "form.up",
     "F down" => "form.down",
+    "F pageup" => "form.page_up",
+    "F pagedown" => "form.page_down",
   }
 end
 

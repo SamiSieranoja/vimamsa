@@ -1965,6 +1965,13 @@ class Buffer < String
     return false
   end
 
+  # For generated buffers whose text is changed by code, not by the user
+  # (e.g. the file list after a delete): no "+" in the title
+  def mark_unmodified
+    @last_save = Time.now
+    refresh_title
+  end
+
   def refresh_title
     if vma.buf.equal?(self) # a Buffer is a String: == compares the text
       mod = unsaved_changes?

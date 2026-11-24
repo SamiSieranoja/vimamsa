@@ -90,6 +90,8 @@ class PopupFormGenerator
       vbox.append(infolabel)
     end
 
+    add_list(vbox, params["list"]) if params["list"]
+
     hbox = Gtk::Box.new(:horizontal, 8)
     @vals = {}
     @default_button = nil
@@ -128,6 +130,48 @@ class PopupFormGenerator
     @form.add_button(cancel_button)
     @cancel_button = cancel_button
     return
+  end
+
+  # The list given as params["list"] (tests)
+  attr_reader :list_tree
+
+  # A list of items (plain text) under the title: all of them, scrollable.
+  # The buttons keep the focus (enter answers); up/down/pageup/pagedown move
+  # the list's selection, which scrolls it.
+  def add_list(vbox, items)
+    store = Gtk::ListStore.new(String)
+    items.each { |x| store.append[0] = x.to_s }
+    tree, sw = build_list_tree(store, single_click: false)
+    tree.focusable = false
+    sw.max_content_height = 400
+    sw.propagate_natural_height = true
+    sw.min_content_width = 400
+    sw.propagate_natural_width = true
+    vbox.append(sw)
+    @list_tree = tree
+    @list_size = items.size
+    list_select(0) if @list_size > 0
+    @form.key_handlers = {
+      up: proc { list_move(-1) },
+      down: proc { list_move(1) },
+      page_up: proc { list_move(-10) },
+      page_down: proc { list_move(10) },
+    }
+  end
+
+  # Row selected with the keys
+  attr_reader :list_selected_index
+
+  def list_move(d)
+    return if @list_size.to_i == 0
+    list_select(((@list_selected_index || 0) + d).clamp(0, @list_size - 1))
+  end
+
+  def list_select(i)
+    @list_selected_index = i
+    path = Gtk::TreePath.new(i.to_s)
+    @list_tree.selection.select_path(path)
+    @list_tree.scroll_to_cell(path, nil, false, 0.0, 0.0)
   end
 
   def run

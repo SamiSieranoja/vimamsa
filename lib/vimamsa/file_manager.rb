@@ -162,13 +162,49 @@ class FileManager
 
   def delete_file_confirmed(*args)
     debug args, 2
+    deleted = []
     for fn in @files_to_delete.to_a
       message "Deleting file #{fn}"
-      FileUtils.remove_entry_secure(fn, force = false)
+      begin
+        FileUtils.remove_entry_secure(fn, force = false)
+        deleted << fn
+      rescue StandardError => e
+        message "Could not delete #{fn}: #{e.message}"
+      end
     end
-    @marked -= @files_to_delete.to_a
+    @marked -= deleted
     @files_to_delete = nil
-    refresh
+    remove_lines_of(deleted)
+  end
+
+  # Take the lines of the deleted files out of the list without rebuilding it:
+  # the cursor stays on the same entry (or on the next one, if its own file was
+  # deleted) and the view does not scroll.
+  def remove_lines_of(fns)
+    return if fns.empty?
+    names = fns.select { |fn| File.dirname(fn) == @ld }.map { |fn| File.basename(fn) }
+    lnums = []
+    @buf.to_s.lines.each_with_index { |l, i|
+      lnums << i if i >= @header.size && names.include?(l.chomp) && l.chomp != ".."
+    }
+    @cdirs.reject! { |d| names.include?(d[0]) }
+    @cfiles.reject! { |f| names.include?(f[0]) }
+    return show_marks if lnums.empty?
+
+    lpos = @buf.lpos
+    # Bottom up: the line numbers above stay valid
+    lnums.reverse_each { |i|
+      r = @buf.line_range(i, 1)
+      @buf.delete_range(r.begin, r.end, register: false)
+    }
+    @buf.view.handle_deltas
+    @buf.mark_unmodified
+    lpos -= lnums.count { |i| i < lpos }
+    lpos = lpos.clamp(0, [@buf.line_ends.size - 1, 0].max)
+    @buf.set_line_and_column_pos(lpos, 0)
+    @preview_file = :none # the file under the cursor changed
+    update_preview if @preview
+    show_marks
   end
 
   # The file under the cursor, or in visual mode every file on the selected lines
@@ -183,12 +219,11 @@ class FileManager
     @files_to_delete = fns #TODO: set as parameter to confirm_box
     if fns.size == 1
       what = File.directory?(fns[0]) ? "directory" : "file"
-      Gui.confirm("Delete the #{what}? \r #{fns[0]}", self.method("delete_file_confirmed"))
+      Gui.confirm("Delete the #{what}?", self.method("delete_file_confirmed"), list: [fns[0]])
     else
-      shown = fns.first(10).map { |fn| File.basename(fn) + (File.directory?(fn) ? "/" : "") }
-      shown << "... (#{fns.size - 10} more)" if fns.size > 10
-      Gui.confirm("Delete #{fns.size} files/directories in #{@ld}? \r #{shown.join("\r ")}",
-                  self.method("delete_file_confirmed"))
+      names = fns.map { |fn| File.basename(fn) + (File.directory?(fn) ? "/" : "") }
+      Gui.confirm("Delete #{fns.size} files/directories in #{GLib::Markup.escape_text(@ld)}?",
+                  self.method("delete_file_confirmed"), list: names)
     end
   end
 
@@ -233,10 +268,8 @@ class FileManager
       n = File.dirname(fn) == @ld ? File.basename(fn) : fn
       File.directory?(fn) ? "#{n}/" : n
     }
-    shown = names.first(15)
-    shown << "... (#{names.size - 15} more)" if names.size > 15
-    Gui.confirm("Delete #{names.size} marked file#{names.size > 1 ? "s" : ""}? \r #{shown.join("\r ")}",
-                self.method("delete_file_confirmed"))
+    Gui.confirm("Delete #{names.size} marked file#{names.size > 1 ? "s" : ""}?",
+                self.method("delete_file_confirmed"), list: names)
   end
 
   # Marked lines in the current directory are shown in red, struck through
@@ -393,10 +426,15 @@ class FileManager
       # jump_to_file(fn)
     elsif file_is_text_file(fn)
       close_preview
-      # bufs.close_current_buffer
-      jump_to_file(fn)
-      # vma.buffers.set_current_buffer(idx)
-      vma.buffers.close_other_buffer(@buf.id)
+      if vma.gui.two_column
+        # The file opens in the other column; the file list stays in its own
+        other = vma.gui.active_window[:id] == 1 ? 2 : 1
+        vma.gui.set_active_window(other)
+        jump_to_file(fn)
+      else
+        jump_to_file(fn)
+        vma.buffers.close_other_buffer(@buf.id)
+      end
     else
       open_with_default_program(fn)
     end
@@ -452,12 +490,60 @@ class FileManager
     if @preview_buf.nil? || bufs.get_buffer_by_id(@preview_buf.id).nil?
       @preview_buf = create_new_buffer("\n", "preview", false)
     end
-    @preview_buf.set_content(preview_text(fn))
-    set_preview_language(fn)
+    if preview_image?(fn)
+      show_preview_image(fn)
+    else
+      info = preview_info(fn)
+      @preview_buf.set_content(info ? "#{info}\n#{preview_text(fn)}" : preview_text(fn))
+      set_preview_language(fn)
+    end
+    style_preview_info if fn
     w2 = vma.gui.windows[2]
     if w2 && w2[:sw].child != vma.gui.buffers[@preview_buf.id]
       vma.gui.set_buffer_to_window(@preview_buf.id, 2)
     end
+  end
+
+  # First row of the preview: modification time and size (entries for a directory)
+  def preview_info(fn)
+    return nil if fn.nil?
+    st = File.stat(fn)
+    date = st.mtime.strftime("%Y-%m-%d %H:%M")
+    if st.directory?
+      n = Dir.children(fn).count { |x| x[0] != "." } rescue nil
+      return n ? "#{date}  #{n} #{n == 1 ? "entry" : "entries"}" : date
+    end
+    "#{date}  #{human_size(st.size)}"
+  rescue SystemCallError
+    nil
+  end
+
+  def human_size(n)
+    return "#{n} bytes" if n < 1024
+    units = %w[KB MB GB TB]
+    x = n.to_f
+    u = -1
+    while x >= 1024 && u < units.size - 1
+      x /= 1024
+      u += 1
+    end
+    "#{x < 10 ? format("%.1f", x) : x.round} #{units[u]} (#{n} bytes)"
+  end
+
+  # The info row in a dim color, apart from the file's text below it
+  def style_preview_info
+    view = vma.gui.buffers[@preview_buf.id]
+    return if view.nil?
+    vbuf = view.buffer
+    tag = vbuf.tag_table.lookup("fexp_preview_info")
+    if tag.nil?
+      tag = vbuf.create_tag("fexp_preview_info")
+      tag.foreground = theme_color(:gutter_fg)
+      tag.style = :italic
+    end
+    lend = vbuf.start_iter
+    lend.forward_to_line_end
+    vbuf.apply_tag(tag, vbuf.start_iter, lend)
   end
 
   def preview_text(fn)
@@ -491,6 +577,38 @@ class FileManager
     str
   rescue SystemCallError, IOError => e
     "[#{e.message}]"
+  end
+
+  PREVIEW_IMAGE_EXT = /\.(png|jpe?g|gif|bmp|webp|svg|tiff?|ico|xpm|tga)\z/i
+
+  def preview_image?(fn)
+    !fn.nil? && fn.match?(PREVIEW_IMAGE_EXT) && File.file?(fn) && File.readable?(fn)
+  end
+
+  # The image, scaled to the width of the column, with its size below it.
+  # Not Buffer#add_image: that makes the buffer current.
+  def show_preview_image(fn)
+    view = vma.gui.buffers[@preview_buf.id]
+    begin
+      img = ResizableImage.new(fn, view)
+    rescue StandardError => e # not loadable by GdkPixbuf
+      @preview_buf.set_content("[image: #{e.message}]")
+      set_preview_language(nil)
+      return
+    end
+    info = "#{preview_info(fn)}  #{img.pixbuf.width} x #{img.pixbuf.height} px"
+    @preview_buf.set_content("#{info}\n \n")
+    set_preview_language(nil)
+    vbuf = view.buffer
+    at = info.size + 1 # the " " on the second row
+    vbuf.delete(vbuf.get_iter_at(:offset => at), vbuf.get_iter_at(:offset => at + 1))
+    anchor = vbuf.create_child_anchor(vbuf.get_iter_at(:offset => at))
+    view.add_child_at_anchor(img, anchor)
+    img.set_draw_func { |widget, cr| img.do_draw(widget, cr) }
+    img.scale_image
+    @preview_buf.images << { :path => fn, :obj => img, :anchor => anchor }
+    # The column has its real width only after it is drawn
+    run_as_idle proc { img.scale_image if !img.destroyed?; false }
   end
 
   # Syntax highlighting by the file name, as when the file is opened
