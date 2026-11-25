@@ -103,6 +103,7 @@ THEME_COLOR_DEFAULTS = {
   highlight_default: "#aa0000ff", # generic range highlight
   search_jump:       "#4488ffff", # jump-to-match highlight (file_manager)
   fexp_marked_fg:    "#e05c5c",   # files marked for deletion (file_manager)
+  fexp_untracked_fg: "#8a8a8a",   # files not tracked by git (file_manager)
   buffer_switch:     "#666666ff", # buffer-switch highlight (buffer_manager)
 }
 

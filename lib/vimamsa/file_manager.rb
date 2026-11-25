@@ -1,4 +1,6 @@
 require "fileutils"
+require "open3"
+require "set"
 
 module Vimamsa
 
@@ -320,7 +322,8 @@ class FileManager
     vma.buffers.last_dir = dirpath
     dirpath = File.expand_path(dirpath)
     @header = []
-    @header << "#{dirpath}"
+    @git_tracked = git_tracked_names(dirpath)
+    @header << (@git_tracked ? "#{dirpath}  (git: untracked in italics)" : "#{dirpath}")
     @header << "=" * 40
     @ld = dirpath # Path to current directory
     @dlist = Dir.children(@ld).sort
@@ -387,6 +390,7 @@ class FileManager
       run_as_idle proc { Gui.hilight_range(vma.buf, r, color: theme_color(:search_jump)) }
     end
     show_marks if !@marked.empty?
+    show_git_status
   end
 
   def fullp(fn)
@@ -513,9 +517,56 @@ class FileManager
       n = Dir.children(fn).count { |x| x[0] != "." } rescue nil
       return n ? "#{date}  #{n} #{n == 1 ? "entry" : "entries"}" : date
     end
-    "#{date}  #{human_size(st.size)}"
+    "#{date}  #{human_size(st.size)}#{git_info(fn)}"
   rescue SystemCallError
     nil
+  end
+
+  # --- Git -------------------------------------------------------------------
+
+  # nil when the directory is not in a git work tree (or git is not
+  # installed), else the names in it that git tracks: files, and directories
+  # with a tracked file somewhere below
+  attr_reader :git_tracked
+
+  def git_tracked_names(dir)
+    out, _err, st = Open3.capture3("git", "-C", dir, "ls-files", "-z", "--", ".")
+    return nil if !st.success?
+    out.force_encoding("UTF-8").split("\0").map { |x| x.split("/", 2)[0] }.to_set
+  rescue SystemCallError # no git
+    nil
+  end
+
+  def git_tracked?(name)
+    @git_tracked.nil? || @git_tracked.include?(name)
+  end
+
+  def git_info(fn)
+    return "" if @git_tracked.nil? || File.dirname(fn) != @ld
+    git_tracked?(File.basename(fn)) ? "  git: tracked" : "  git: untracked"
+  end
+
+  # Untracked entries in dim italics. Directories keep their own color (that
+  # tag is created later and wins), so italics is the common sign.
+  def show_git_status
+    return if @git_tracked.nil?
+    view = vma.gui.buffers[@buf.id]
+    return if view.nil?
+    vbuf = view.buffer
+    tag = vbuf.tag_table.lookup("fexp_untracked")
+    if tag.nil?
+      tag = vbuf.create_tag("fexp_untracked")
+      tag.foreground = theme_color(:fexp_untracked_fg)
+      tag.style = :italic
+    end
+    vbuf.remove_tag(tag, vbuf.start_iter, vbuf.end_iter)
+    @buf.to_s.lines.each_with_index { |l, i|
+      next if i < @header.size
+      name = l.chomp
+      next if name.empty? || name == ".." || git_tracked?(name)
+      r = @buf.line_range(i, 1)
+      vbuf.apply_tag(tag, vbuf.get_iter_at(:offset => r.begin), vbuf.get_iter_at(:offset => r.last))
+    }
   end
 
   def human_size(n)

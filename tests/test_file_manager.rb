@@ -306,6 +306,46 @@ class TestFileManager < VmaTest
     end
   end
 
+  # --- Git status ----------------------------------------------------------------
+
+  def test_git_untracked_files_are_marked
+    return skip("git not installed") if !system("git --version > /dev/null 2>&1")
+    with_fexp_dir do |dir, fm|
+      system("git", "-C", dir, "init", "-q") or raise "git init"
+      Dir.mkdir(File.join(dir, "tdir"))
+      Dir.mkdir(File.join(dir, "udir"))
+      { "tracked.txt" => "t", "untracked.txt" => "u", "tdir/in.txt" => "i", "udir/x.txt" => "x" }.each { |f, c|
+        File.write(File.join(dir, f), c)
+      }
+      system("git", "-C", dir, "add", "tracked.txt", "tdir/in.txt") or raise "git add"
+      open_dir(fm, dir)
+      assert_eq Set["tracked.txt", "tdir"], fm.git_tracked
+      assert fm_buf(fm).to_s.lines[0].include?("(git: untracked in italics)"), fm_buf(fm).to_s.lines[0]
+      assert_eq [false, true, false, true], %w[tdir udir tracked.txt untracked.txt].map { |n| line_untracked_tag?(fm, n) },
+                "tag on the untracked lines only"
+
+      fm.toggle_preview
+      begin
+        goto_name(fm, "untracked.txt")
+        assert fm.preview_buf.to_s.lines[0].end_with?("  git: untracked\n"), fm.preview_buf.to_s.lines[0]
+        goto_name(fm, "tracked.txt")
+        assert fm.preview_buf.to_s.lines[0].end_with?("  git: tracked\n"), fm.preview_buf.to_s.lines[0]
+      ensure
+        fm.close_preview
+      end
+    end
+  end
+
+  def test_no_git_info_outside_a_repo
+    with_fexp_dir do |dir, fm|
+      File.write(File.join(dir, "f1"), "x")
+      open_dir(fm, dir)
+      assert_eq nil, fm.git_tracked
+      assert_eq "#{dir}\n", fm_buf(fm).to_s.lines[0]
+      assert !line_untracked_tag?(fm, "f1")
+    end
+  end
+
   def test_enter_without_marks_opens_file
     with_fexp_dir do |dir, fm|
       File.write(File.join(dir, "f1"), "hello\n")
@@ -377,6 +417,15 @@ class TestFileManager < VmaTest
 
   def assert_match_re(re, str, msg = "")
     assert str.match?(re), "#{msg}: #{str.inspect} !~ #{re.inspect}"
+  end
+
+  def line_untracked_tag?(fm, name)
+    b = fm_buf(fm)
+    lnum = b.to_s.lines.index("#{name}\n")
+    vbuf = vma.gui.buffers[b.id].buffer
+    tag = vbuf.tag_table.lookup("fexp_untracked")
+    return false if tag.nil?
+    vbuf.get_iter_at(:offset => b.line_range(lnum, 1).begin + 1).has_tag?(tag)
   end
 
   def fm_buf(fm)
