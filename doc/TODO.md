@@ -584,6 +584,11 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
   action `sel.join.char`; lines stripped, empty ones dropped. `, J "` / `, J '` make a
   quoted comma list. Tests in `tests/test_text_transforms.rb`.
 
+- **`V , S <char>`: split the selection into lines at a separator** (2026-11-25):
+  action `sel.split.char`, the inverse of `, J`; pieces stripped, empty ones dropped.
+  `, S "` / `, S '` take the strings out of a quoted list, unescaped. Tests in
+  `tests/test_text_transforms.rb`.
+
 - **A binding without a key no longer exits the editor** (2026-11-23, `49cef79`):
   `bindkey "fexp ", ...` in custom.rb reached `fatal_error` (`exit!`) and quit at start
   silently. Now reported and skipped; `fatal_error` prints its message.

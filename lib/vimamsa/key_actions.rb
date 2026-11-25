@@ -106,6 +106,22 @@ reg_act("sel.join.char", proc { |c|
   }
   buf.view.after_action
 }, "Join the selected lines with <char> as the separator; \" or ' makes a quoted comma list")
+# , S <char> is the inverse: "a, b, c" with , S , -> a / b / c on their own lines.
+# , S " (or ') takes the quoted strings out of a quoted list, unescaped.
+reg_act("sel.split.char", proc { |c|
+  buf.transform_visual_selection { |t|
+    body = t.chomp
+    parts = if c == '"' || c == "'"
+        q = Regexp.escape(c)
+        body.scan(/#{q}((?:\\.|[^\\#{q}])*)#{q}/m).map { |m| m[0].gsub(/\\(.)/m, '\\1') }
+      else
+        body.split(c).map(&:strip).reject(&:empty?)
+      end
+    parts = [body] if parts.empty?
+    parts.join("\n") + (t.end_with?("\n") ? "\n" : "")
+  }
+  buf.view.after_action
+}, "Split the selection into lines at each <char>; \" or ' splits a quoted list")
 reg_act("sel.latex_itemize", proc { vma.buf.convert_selected_text(:latex_itemize) }, "Convert selection to LaTeX itemize list")
 reg_act("style.clear", proc { buf.style_transform(:clear) }, "Clear style formats")
 reg_act("style.line.heading", proc { buf.set_line_style(:heading) }, "Set style of current line as heading")

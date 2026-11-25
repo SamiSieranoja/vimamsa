@@ -370,4 +370,26 @@ class TestTextTransforms < VmaTest
     keys(", J \"")
     assert_buf("\"line 1\", \"say \\\"hi\\\"\", \"line 3\"\n")
   end
+
+  # V , S <char>: the inverse of , J — split the selection into lines at <char>,
+  # pieces stripped and empty ones dropped
+  def test_split_with_char
+    act("buf.insert_txt(\"a, b,,c\\nd\")")
+    act("buf.set_pos(0)")
+    keys("v")
+    act("buf.set_pos(6)") # on c
+    keys(", S ,")
+    assert_buf("a\nb\nc\nd\n")
+    assert_mode(:command)
+  end
+
+  # , S " takes the strings out of a quoted list, undoing the escapes of , J "
+  def test_split_quoted_list
+    act("buf.insert_txt(\"\\\"line 1\\\", \\\"say \\\\\\\"hi\\\\\\\"\\\"\\nz\")")
+    act("buf.set_pos(0)")
+    keys("v")
+    act("buf.set_pos(buf.line_ends[0] - 1)") # the closing quote
+    keys(", S \"")
+    assert_buf("line 1\nsay \"hi\"\nz\n")
+  end
 end
