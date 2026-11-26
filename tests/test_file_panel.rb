@@ -81,22 +81,45 @@ class TestFilePanel < VmaTest
     end
   end
 
-  # g s labels are reddish markup spans in front of the (escaped) file name.
+  # g s labels are reddish markup spans in their own cell, in front of the name.
   def test_easy_jump_labels_are_colored
     with_two_files do |ba, bb|
       with_panel_open do
         fp = vma.gui.file_panel
         keys("g s")
-        label = fp.instance_variable_get(:@ej_targets).key(ba.id)
-        markup = fp.row_labels[ba.id]
-        assert markup.start_with?(fp.ej_label_markup(label)), "label span missing: #{markup}"
-        assert markup.include?(fp.panel_color(:file_panel_ej_label_fg))
-        assert markup.end_with?("aaa.txt")
-        # the current row's label keeps its own span ahead of the bold name
-        cur = fp.row_labels[bb.id]
-        assert cur.start_with?(fp.ej_label_markup(fp.instance_variable_get(:@ej_targets).key(bb.id)))
+        targets = fp.instance_variable_get(:@ej_targets)
+        assert_eq fp.ej_label_markup(targets.key(ba.id)), fp.ej_row_labels[ba.id]
+        assert fp.ej_row_labels[ba.id].include?(fp.panel_color(:file_panel_ej_label_fg))
+        assert_eq fp.ej_label_markup(targets.key(bb.id)), fp.ej_row_labels[bb.id]
+        # the name cells stay as they were
+        assert_eq "  aaa.txt", fp.row_labels[ba.id]
+        assert_eq fp.current_markup("● bbb.txt"), fp.row_labels[bb.id]
         keys("esc")
-        assert_eq false, fp.row_labels[ba.id].include?("<span")
+        assert_eq nil, fp.ej_row_labels[ba.id]
+      end
+    end
+  end
+
+  # A long file name is ellipsized at its start; the label is in a cell of its
+  # own that is never ellipsized, so it can't show as "…"
+  def test_easy_jump_label_not_ellipsized_with_long_name
+    Dir.mktmpdir do |dir|
+      fn = File.join(dir, ("long_file_name_" * 8) + ".txt")
+      File.write(fn, "x\n")
+      b = open_new_file(fn)
+      begin
+        with_panel_open do
+          fp = vma.gui.file_panel
+          keys("g s")
+          assert fp.ej_row_labels[b.id], "no label on the long-named row"
+          ej = fp.instance_variable_get(:@ej_renderer)
+          assert_eq Pango::EllipsizeMode::NONE, ej.ellipsize
+          assert fp.row_labels[b.id].include?("long_file_name_")
+          assert_eq false, fp.row_labels[b.id].include?("<span foreground=\"#{fp.panel_color(:file_panel_ej_label_fg)}")
+          keys("esc")
+        end
+      ensure
+        vma.buffers.close_buffer(b.id)
       end
     end
   end

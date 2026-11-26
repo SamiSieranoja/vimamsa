@@ -5,11 +5,12 @@ class FileTreePanel
   COL_BUF_ID = 1  # 0 = folder row (not selectable)
   COL_CLOSE = 2   # close button markup; nil on folder rows
   COL_MARK = 3    # mark char on mark rows; "" on the "Marks" header; nil otherwise
+  COL_EJ = 4      # easy jump label markup while picking; nil otherwise
 
   CLOSE_GLYPH = "×"
 
   def initialize
-    @store = Gtk::TreeStore.new(String, Integer, String, String)
+    @store = Gtk::TreeStore.new(String, Integer, String, String, String)
     @tree, @sw = build_list_tree(@store, ellipsize: Pango::EllipsizeMode::START,
                                  text_col: COL_LABEL, markup: true) do |iter|
       mark = iter[COL_MARK]
@@ -34,9 +35,20 @@ class FileTreePanel
     col.reorder(@close_renderer, 0)
     col.add_attribute(@close_renderer, "markup", COL_CLOSE)
 
+    # Easy jump label: its own cell between the close button and the name, so
+    # the name's start-ellipsis never cuts the label to "…". Hidden (no
+    # width) on rows without a label.
+    @ej_renderer = Gtk::CellRendererText.new
+    col.pack_start(@ej_renderer, false)
+    col.reorder(@ej_renderer, 1)
+    col.add_attribute(@ej_renderer, "markup", COL_EJ)
+    col.set_cell_data_func(@ej_renderer) do |_col, r, _model, iter|
+      r.visible = !iter[COL_EJ].nil?
+    end
+
     # Paths are ellipsized at the start (keep the file name visible); mark
     # rows at the end, so the mark char and line number stay visible.
-    text_renderer = col.cells.find { |c| !c.equal?(@close_renderer) }
+    text_renderer = col.cells.find { |c| !c.equal?(@close_renderer) && !c.equal?(@ej_renderer) }
     col.set_cell_data_func(text_renderer) do |_col, r, _model, iter|
       r.ellipsize = iter[COL_MARK].nil? ? Pango::EllipsizeMode::START : Pango::EllipsizeMode::END
     end
@@ -69,6 +81,11 @@ class FileTreePanel
   # { buf_id => label markup } for the file rows (tests / introspection).
   def row_labels
     file_rows.transform_values { |iter| iter[COL_LABEL] }
+  end
+
+  # { buf_id => easy jump label markup, nil when not picking } (tests).
+  def ej_row_labels
+    file_rows.transform_values { |iter| iter[COL_EJ] }
   end
 
   def file_rows
@@ -245,7 +262,7 @@ class FileTreePanel
 
   # ── Easy jump: label file rows, switch to the file whose label is typed ──
   # Same mechanism as EasyJump (easy_jump.rb): a whole-keyboard override
-  # captures label input; labels are rendered by prefixing the row text.
+  # captures label input; labels go in the COL_EJ cell in front of the name.
 
   EJ_CHARS = "ASDFJKLGHQWERUIOPTYZXCVBNM".split("")
 
@@ -270,12 +287,13 @@ class FileTreePanel
     file_rows.each_with_index { |bnfo, i| @ej_targets[labels[i]] = bnfo[:buf].id }
     @ej_input = ""
 
-    # Prefix each file row's label in the store; row order matches
-    # grouped_buffers (refresh builds the store from it).
+    # Label each file row; row order matches grouped_buffers (refresh builds
+    # the store from it). Folder and mark rows (id 0) get no label.
     i = 0
     @store.each do |_model, _path, iter|
-      next if iter[COL_BUF_ID] == 0
-      iter[COL_LABEL] = "#{ej_label_markup(labels[i])} #{iter[COL_LABEL]}"
+      id = iter[COL_BUF_ID]
+      next if id.nil? || id == 0
+      iter[COL_EJ] = ej_label_markup(labels[i])
       i += 1
     end
 
@@ -305,7 +323,7 @@ class FileTreePanel
   def easy_jump_cancel
     vma.kbd.remove_keyhandling_override
     @ej_targets = nil
-    refresh                    # rebuild rows without label prefixes
+    refresh                    # rebuild rows without labels
   end
 
   def panel_color(name)
