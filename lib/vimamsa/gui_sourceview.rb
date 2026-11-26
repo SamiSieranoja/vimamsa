@@ -46,6 +46,8 @@ class VSourceView < GtkSource::View
       false
     end
 
+    signal_connect("notify::vadjustment") { watch_vadjustment }
+
     return
 
     signal_connect "button-release-event" do |widget, event|
@@ -53,6 +55,45 @@ class VSourceView < GtkSource::View
       false
     end
     @curpos_mark = nil
+  end
+
+  # Rows of empty space below the last line, so the end of the file can be
+  # scrolled up from the bottom edge of the view.
+  SCROLL_PAST_END_ROWS = 2
+
+  # Height of one text row in pixels for the configured editor font.
+  def font_row_height
+    fd = Pango::FontDescription.new("#{get(cnf.font.family)} #{get(cnf.font.size)}")
+    m = pango_context.get_metrics(fd)
+    ((m.ascent + m.descent).to_f / Pango::SCALE).ceil
+  rescue StandardError => e
+    debug "font_row_height failed: #{e}"
+    (get(cnf.font.size) * 96.0 / 72 * 1.2).ceil
+  end
+
+  # Set bottom_margin to SCROLL_PAST_END_ROWS rows. Call after a font change.
+  def update_bottom_margin
+    self.bottom_margin = SCROLL_PAST_END_ROWS * font_row_height
+  end
+
+  # GTK bug: when the view moves into a new ScrolledWindow (a fresh adjustment
+  # at 0) and the text fits in the page, GtkTextView clamps its offset to 0
+  # but sets the adjustment only if the value changed, so its own y offset
+  # stays stale and the text is drawn scrolled off (a blank view). The
+  # bottom margin made this happen more often. Re-emitting value-changed
+  # makes the view take the adjustment's value.
+  def watch_vadjustment
+    adj = vadjustment
+    return if adj.nil? || adj.equal?(@watched_vadj)
+    @watched_vadj = adj
+    adj.signal_connect("changed") do |a|
+      if visible_rect.y != a.value.round
+        GLib::Idle.add do
+          a.signal_emit("value-changed") if a.equal?(vadjustment) && visible_rect.y != a.value.round
+          false
+        end
+      end
+    end
   end
 
   # Replace each character of every «word with * so the GTK buffer never

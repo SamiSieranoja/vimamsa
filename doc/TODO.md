@@ -8,12 +8,6 @@ the git ref(s), as a short commit hash or a range.
 
 ## Open
 
-### Buffer view: scroll two rows past the end of the file
-
-The browsable area of a buffer should be slightly (two rows) longer than the file
-itself, so the last line can be scrolled up from the bottom edge of the view and
-doesn't sit right on it.
-
 ### Context menu: more items for a selection
 
 With a selection, the right-click menu has only Copy and Cut
@@ -509,6 +503,12 @@ Constraints:
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Buffer view: scroll two rows past the end of the file** (2026-11-26, uncommitted):
+  `VSourceView#update_bottom_margin` sets `bottom_margin` to two rows of the editor font
+  (`SCROLL_PAST_END_ROWS`, `font_row_height`), on view creation and on font change. The
+  extra margin made a GTK bug show up more often (a short file in a fresh ScrolledWindow
+  keeps a stale y offset and is drawn scrolled off); `watch_vadjustment` resyncs the view
+  when its adjustment is reconfigured. Tests: `tests/test_scroll_past_end.rb`.
 - **Outline panel (was "function panel"); works on generated pages and Markdown**
   (2026-11-25, `2721fc3`): renamed (`OutlinePanel`, `gui_outline_panel.rb`, actions
   `panel.outline.toggle` / `.refresh`, View ▸ "Toggle outline panel"). Old ids

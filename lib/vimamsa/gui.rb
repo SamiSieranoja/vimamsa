@@ -126,6 +126,7 @@ def gui_create_buffer(id, bufo)
 
   provider.load(data: "textview { font-family: #{cnf.font.family!}; font-size: #{cnf.font.size!}pt; }")
   view.style_context.add_provider(provider)
+  view.update_bottom_margin
   view.wrap_mode = :char
 
   view.set_tab_width(cnf.tab.width!)

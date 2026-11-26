@@ -532,6 +532,7 @@ def gui_refresh_font
   vma.gui.buffers.each_value do |view|
     next if view.nil?
     view.style_context.add_provider(provider)
+    view.update_bottom_margin
   end
 end
 end # module Vimamsa
