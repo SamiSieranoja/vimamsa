@@ -3,6 +3,8 @@
 #   scripts/appimage/build.sh            # builds HEAD
 #   VMA_REF=v0.1.26 scripts/appimage/build.sh
 #   VMA_REF=WORKTREE scripts/appimage/build.sh   # include uncommitted changes
+#   RUBY_VERSION=3.4.9 scripts/appimage/build.sh # pin Ruby (default: newest 3.x, or
+#                                                # a prefix like 3.4; resolve_ruby.sh)
 # Output: build/appimage/Vimamsa-<version>-x86_64.AppImage. The Ruby build and
 # appimagetool are cached in build/appimage/cache. See doc/bundling_plan.md.
 #
@@ -34,7 +36,7 @@ mkdir -p "$OUT"
 docker build -q -t "$IMAGE" -f "$DOCKERFILE" "$REPO/scripts/appimage" >/dev/null
 docker run --rm \
   -v "$REPO:/src:ro" -v "$OUT:/build" \
-  -e VMA_REF="${VMA_REF:-HEAD}" -e RUBY_VERSION="${RUBY_VERSION:-3.4.9}" \
+  -e VMA_REF="${VMA_REF:-HEAD}" -e RUBY_VERSION="${RUBY_VERSION:-3}" \
   "$IMAGE" bash /src/scripts/appimage/build_in_container.sh
 # Files written in the container belong to root
 docker run --rm -v "$OUT:/build" "$IMAGE" chown -R "$(id -u):$(id -g)" /build

@@ -8,6 +8,12 @@ the git ref(s), as a short commit hash or a range.
 
 ## Open
 
+### Buffer view: scroll two rows past the end of the file
+
+The browsable area of a buffer should be slightly (two rows) longer than the file
+itself, so the last line can be scrolled up from the bottom edge of the view and
+doesn't sit right on it.
+
 ### Context menu: more items for a selection
 
 With a selection, the right-click menu has only Copy and Cut

@@ -34,15 +34,23 @@ jobs:
             exit 1
           fi
 
+      # The newest Ruby 3.x, resolved once here so that the cache key changes
+      # when a new Ruby is released (and the build gets exactly this version)
+      - name: Resolve Ruby
+        id: ruby
+        run: echo "version=$(scripts/appimage/resolve_ruby.sh 3 | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
       # The compiled Ruby and the pinned appimagetool/runtime (all checked by
-      # the build script); gems and libraries are always built fresh
+      # the build script); gems and libraries are always built fresh. A new Ruby
+      # restores the older cache (appimagetool) and the build drops the old Ruby.
       - uses: actions/cache@v4
         with:
           path: build/appimage/cache
-          key: appimage-cache-${{ hashFiles('scripts/appimage/Dockerfile', 'scripts/appimage/build_in_container.sh') }}
+          key: appimage-cache-ruby-${{ steps.ruby.outputs.version }}-${{ hashFiles('scripts/appimage/Dockerfile', 'scripts/appimage/build_in_container.sh') }}
+          restore-keys: appimage-cache-
 
       - name: Build
-        run: scripts/appimage/build.sh
+        run: RUBY_VERSION=${{ steps.ruby.outputs.version }} scripts/appimage/build.sh
 
       - name: Test on a clean Ubuntu 24.04
         run: scripts/appimage/smoke_test.sh build/appimage/Vimamsa-*-x86_64.AppImage

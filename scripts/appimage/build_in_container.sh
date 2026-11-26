@@ -5,13 +5,16 @@
 #
 #   VMA_REF       git ref to build (default HEAD), or WORKTREE for HEAD plus uncommitted
 #                 changes and new files under lib/ modules/ exe/ tests/
-#   RUBY_VERSION  Ruby to bundle (default 3.4.9; the build is cached in /build/cache)
+#   RUBY_VERSION  Ruby to bundle: a version (3.4.9) or a prefix whose newest stable
+#                 release is taken (3.4, or 3 = the default: the newest 3.x.y), see
+#                 resolve_ruby.sh. The download is checked against the SHA-256 of
+#                 the ruby-lang.org index. The build is cached in /build/cache.
 #   VMA_GTK_PREFIX  set only by Dockerfile.gtk-new (the optional build, see
 #                 doc/appimage_old_base_plan.md): the GTK stack built from source
 #                 there. Unset (the default build), nothing below changes.
 set -euo pipefail
 
-RUBY_VERSION="${RUBY_VERSION:-3.4.9}"
+RUBY_SPEC="${RUBY_VERSION:-3}"
 VMA_REF="${VMA_REF:-HEAD}"
 SYSLIB=/usr/lib/x86_64-linux-gnu
 GP="${VMA_GTK_PREFIX:-}"
@@ -27,17 +30,31 @@ mkdir -p "$CACHE"
 step() { echo; echo ">> $*"; }
 
 # ── 1. Ruby, relocatable (finds its stdlib and gems relative to bin/ruby) ──
+if resolved=$(bash /src/scripts/appimage/resolve_ruby.sh "$RUBY_SPEC"); then
+  read -r RUBY_VERSION ruby_url ruby_sha256 <<<"$resolved"
+else
+  # Offline: the newest Ruby in the cache that matches
+  RUBY_VERSION=$(ls "$CACHE" | sed -n 's/^ruby-\(.*\)-installed\.tar$/\1/p' |
+    awk -v p="$RUBY_SPEC" '$0 == p || index($0, p ".") == 1' | sort -V | tail -1)
+  [ -n "$RUBY_VERSION" ] || { echo "no Ruby for '$RUBY_SPEC' (index unreachable, none cached)" >&2; exit 1; }
+  echo "ruby-lang.org index unreachable: using the cached Ruby $RUBY_VERSION"
+fi
+step "Ruby $RUBY_VERSION (from '$RUBY_SPEC')"
 ruby_tar="$CACHE/ruby-$RUBY_VERSION-installed.tar"
 if [ ! -f "$ruby_tar" ]; then
   step "Building Ruby $RUBY_VERSION"
   rm -rf /tmp/rb && mkdir -p /tmp/rb && cd /tmp/rb
-  wget -q "https://cache.ruby-lang.org/pub/ruby/${RUBY_VERSION%.*}/ruby-$RUBY_VERSION.tar.gz"
+  wget -q "$ruby_url"
+  echo "$ruby_sha256  ruby-$RUBY_VERSION.tar.gz" | sha256sum -c --quiet - ||
+    { echo "ruby-$RUBY_VERSION.tar.gz: SHA-256 does not match the ruby-lang.org index" >&2; exit 1; }
   tar xzf "ruby-$RUBY_VERSION.tar.gz" && cd "ruby-$RUBY_VERSION"
   ./configure -q --prefix=/usr --enable-load-relative --enable-shared --disable-install-doc
   make -s -j"$(nproc)" >/dev/null
   make -s install DESTDIR=/tmp/rb/root >/dev/null
   tar cf "$ruby_tar" -C /tmp/rb/root .
 fi
+# Older Rubies are not needed any more (keeps the CI cache small)
+find "$CACHE" -maxdepth 1 -name 'ruby-*-installed.tar' ! -name "ruby-$RUBY_VERSION-installed.tar" -delete
 step "Fresh AppDir"
 rm -rf "$APPDIR" && mkdir -p "$APPDIR"
 tar xf "$ruby_tar" -C "$APPDIR"

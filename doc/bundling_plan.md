@@ -518,7 +518,9 @@ when the development machine moves to Ubuntu 26.04.
   `build/appimage/Vimamsa-<version>-x86_64.AppImage`, **92 MB** (249 MB unpacked).
   Builds the committed `HEAD` (`VMA_REF` to change); Ruby and appimagetool are cached
   in `build/appimage/cache`, so a rebuild takes about 3 minutes.
-  - Ruby 3.4.9 built with `--enable-load-relative`; gems installed with it.
+  - Ruby: the newest 3.x release by default (`RUBY_VERSION` pins a version or a prefix,
+    `scripts/appimage/resolve_ruby.sh`; SHA-256 checked against the ruby-lang.org
+    index), built with `--enable-load-relative`; gems installed with it.
   - Libraries: no linuxdeploy. The script seeds the list with `ruby`, every gem/stdlib
     `.so`, the GStreamer plugins, the gdk-pixbuf loaders, the dconf GIO module and the
     `.so` named in each typelib (read with `strings`), then follows `ldd` and copies
