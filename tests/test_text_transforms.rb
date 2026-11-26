@@ -392,4 +392,12 @@ class TestTextTransforms < VmaTest
     keys(", S \"")
     assert_buf("line 1\nsay \"hi\"\nz\n")
   end
+
+  # Sort / reverse keep a selection's trailing line end, and add none
+  def test_sort_and_reverse_keep_trailing_newline
+    assert_eq "a\nb\n", vma.apply_conv(:sortlines, "b\na\n")
+    assert_eq "a\nb", vma.apply_conv(:sortlines, "b\na")
+    assert_eq "a\nb\n", vma.apply_conv(:reverse_lines, "b\na\n")
+    assert_eq "a\nb", vma.apply_conv(:reverse_lines, "b\na")
+  end
 end

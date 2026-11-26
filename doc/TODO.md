@@ -8,16 +8,6 @@ the git ref(s), as a short commit hash or a range.
 
 ## Open
 
-### Context menu: more items for a selection
-
-With a selection, the right-click menu has only Copy and Cut
-(`CONTEXT_MENU_ITEMS_SELECTION`, `gui_sourceview.rb`). The removed, never-called
-`Buffer#context_menu_items` (unused-code Tier A, 2026-11-24) also had Join lines, Sort,
-Filter: get numbers, To LaTeX itemize and Delete selection. Those actions exist:
-`sel.join`, `sel.convert.sortlines`, `sel.convert.getnums_on_lines`,
-`sel.latex_itemize`, `sel.delete`. Consider adding some of them (and "Execute in
-terminal" for the selected text, which it also had).
-
 ### Record demos; form input through the key bindings
 
 Record a demo like a macro, into the demo step format, by capturing keys in
@@ -503,6 +493,11 @@ Constraints:
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Context menu: more items for a selection** (2026-11-26, uncommitted): with a selection
+  the right-click menu also has Delete selection, Join lines and Sort lines
+  (`CONTEXT_MENU_ITEMS_SELECTION`). Left out on purpose: get numbers, LaTeX itemize, execute
+  in terminal. Sort and reverse lines no longer drop the selection's trailing line end
+  (the last line merged with the next). Tests: `tests/test_context_menu_selection.rb`.
 - **Buffer view: scroll two rows past the end of the file** (2026-11-26, `ff89490`):
   `VSourceView#update_bottom_margin` sets `bottom_margin` to two rows of the editor font
   (`SCROLL_PAST_END_ROWS`, `font_row_height`), on view creation and on font change. The

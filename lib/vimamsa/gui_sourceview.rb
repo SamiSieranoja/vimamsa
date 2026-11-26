@@ -915,6 +915,9 @@ class VSourceView < GtkSource::View
   CONTEXT_MENU_ITEMS_SELECTION = [
     ["Copy", "sel.copy"],
     ["Cut", "sel.cut"],
+    ["Delete selection", "sel.delete"],
+    ["Join lines", "sel.join"],
+    ["Sort lines", "sel.convert.sortlines"],
   ]
 
   def init_context_menu

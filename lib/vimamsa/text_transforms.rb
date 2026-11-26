@@ -20,12 +20,19 @@ end
 
 Converter.new(lambda { |x| x.split("\n").collect { |x| r = x.strip }.select { |y| !y.empty? }.join(" ") + "\n" }, :lambda, :joinlines)
 
-Converter.new(lambda { |x| x.split("\n").sort.join("\n") }, :lambda, :sortlines)
+# A selection that ends with its line end keeps it, so the last line doesn't
+# merge with the next one
+def keep_trailing_newline(x)
+  r = yield x.chomp
+  x.end_with?("\n") ? r + "\n" : r
+end
+
+Converter.new(lambda { |x| keep_trailing_newline(x) { |t| t.split("\n").sort.join("\n") } }, :lambda, :sortlines)
 
 # Remove empty lines (also those with only spaces or tabs); the line ends of
 # the others stay as they are
 Converter.new(lambda { |x| x.lines.reject { |l| l.strip.empty? }.join }, :lambda, :remove_empty_lines)
-Converter.new(lambda { |x| x.split("\n").reverse.join("\n") }, :lambda, :reverse_lines)
+Converter.new(lambda { |x| keep_trailing_newline(x) { |t| t.split("\n").reverse.join("\n") } }, :lambda, :reverse_lines)
 
 Converter.new(lambda { |x| x.split(/\s+/).sort.join(" ") }, :lambda, :sortwords)
 
