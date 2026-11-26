@@ -493,7 +493,7 @@ Constraints:
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Context menu: more items for a selection** (2026-11-26, uncommitted): with a selection
+- **Context menu: more items for a selection** (2026-11-26, `260ea05`): with a selection
   the right-click menu also has Delete selection, Join lines and Sort lines
   (`CONTEXT_MENU_ITEMS_SELECTION`). Left out on purpose: get numbers, LaTeX itemize, execute
   in terminal. Sort and reverse lines no longer drop the selection's trailing line end
