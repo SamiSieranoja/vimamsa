@@ -503,7 +503,7 @@ Constraints:
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Buffer view: scroll two rows past the end of the file** (2026-11-26, uncommitted):
+- **Buffer view: scroll two rows past the end of the file** (2026-11-26, `ff89490`):
   `VSourceView#update_bottom_margin` sets `bottom_margin` to two rows of the editor font
   (`SCROLL_PAST_END_ROWS`, `font_row_height`), on view creation and on font change. The
   extra margin made a GTK bug show up more often (a short file in a fresh ScrolledWindow
