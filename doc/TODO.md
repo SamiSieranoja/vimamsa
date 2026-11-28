@@ -472,7 +472,7 @@ Constraints:
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Tab completes file names on the command line** (2026-11-26, uncommitted): Tab
+- **Tab completes file names on the command line** (2026-11-26, `ff4d443`): Tab
   completes the word before the cursor as a path (absolute, `~/`, or relative), anywhere
   on the line; after `a.` it still completes action ids. One match completes in place
   (`/` added for a directory), several to their common prefix, and the matches are listed
@@ -480,7 +480,7 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
   starts with `.`. Spaces and shell characters are backslash-escaped, and `:e` unescapes
   them. Relative paths, in completion and in `:e` and `:!`, are relative to the current
   file's directory (the working directory for an unsaved buffer); `:!` now runs there.
-- **Descriptive names for key bindings that lack one** (2026-11-26, uncommitted): the
+- **Descriptive names for key bindings that lack one** (2026-11-26, `d83c9ef`): the
   last actions with an empty description got one (`bmark.select`, `bmark.delete`,
   `bmgr.select`, `bmgr.close`, `buf.diff`, `fexp.quit`); the dead `mode.minibuffer.end`
   (called an undefined `minibuffer_end`, never bound) was removed. A test fails for any
@@ -577,12 +577,12 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
   action `sel.join.char`; lines stripped, empty ones dropped. `, J "` / `, J '` make a
   quoted comma list. Tests in `tests/test_text_transforms.rb`.
 
-- **`V , S <char>`: split the selection into lines at a separator** (2026-11-25):
+- **`V , S <char>`: split the selection into lines at a separator** (2026-11-25, `3f9bd70`):
   action `sel.split.char`, the inverse of `, J`; pieces stripped, empty ones dropped.
   `, S "` / `, S '` take the strings out of a quoted list, unescaped. Tests in
   `tests/test_text_transforms.rb`.
 
-- **`<char>` bindings accept space** (2026-11-29): the key arrives as `"space"`, so
+- **`<char>` bindings accept space** (2026-11-29, `e112cf2`): the key arrives as `"space"`, so
   `X <char>` never matched it; now it gets `" "`. Explicit `X space` bindings still win.
   `, J space` joins with spaces, `, S space` splits at runs of whitespace.
 
