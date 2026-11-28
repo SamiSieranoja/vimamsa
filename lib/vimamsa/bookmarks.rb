@@ -19,8 +19,8 @@ class Bookmarks
     vma.kbd.add_minor_mode("bmark", :bmark, :command)
     reg_act("mark.add", proc { vma.bookmarks.add }, "Add bookmark at cursor (persistent, across files)")
     reg_act("mark.list", proc { BookmarkList.new.run; vma.kbd.set_mode(:bmark) }, "List bookmarks")
-    reg_act("bmark.select", proc { buf.module.select_line }, "")
-    reg_act("bmark.delete", proc { buf.module.delete_selected }, "")
+    reg_act("bmark.select", proc { buf.module.select_line }, "Bookmark list: jump to the bookmark on this line")
+    reg_act("bmark.delete", proc { buf.module.delete_selected }, "Bookmark list: delete the bookmark on this line")
 
     bindkey "bmark enter", "bmark.select"
     bindkey "bmark d", "bmark.delete"

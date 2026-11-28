@@ -36,15 +36,6 @@ they're shown, the code under them can't be read: `AA` covers `# E`, `DD` covers
 - `DemoPlayer#jump_label` and its test look labels up by position
   (`@easy_jump_wsmarks`), so they should still work.
 
-### Descriptive names for key bindings that lack one
-
-Mostly done: every binding now runs a named action (the dotted action ids, see
-"Consistent, hierarchical action names" in DONE), and the key bindings page, key log and
-toolbar show its description. Left: seven actions are registered with an empty
-description, so they show as bare ids: `bmark.select`, `bmark.delete`, `bmgr.select`,
-`bmgr.close`, `fexp.select`, `buf.history.prev` and `buf.diff`
-(`grep -rn 'reg_act(.*, "")' lib modules`).
-
 ### More Vim bindings: missing motions and Visual modes
 
 The operator + motion layer (`2f4a6bc`, `vim_operators.rb`; step 1 of
@@ -493,6 +484,11 @@ Constraints:
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Descriptive names for key bindings that lack one** (2026-11-26, uncommitted): the
+  last actions with an empty description got one (`bmark.select`, `bmark.delete`,
+  `bmgr.select`, `bmgr.close`, `buf.diff`, `fexp.quit`); the dead `mode.minibuffer.end`
+  (called an undefined `minibuffer_end`, never bound) was removed. A test fails for any
+  action without a description.
 - **Context menu: more items for a selection** (2026-11-26, `260ea05`): with a selection
   the right-click menu also has Delete selection, Join lines and Sort lines
   (`CONTEXT_MENU_ITEMS_SELECTION`). Left out on purpose: get numbers, LaTeX itemize, execute

@@ -175,6 +175,13 @@ class TestActionIds < VmaTest
     assert dups.empty?, "same code and description: #{dups.inspect}"
   end
 
+  # Every action has a description, so the key bindings page, key log and
+  # toolbar never show a bare id
+  def test_every_action_has_a_description
+    bare = own_actions.select { |_k, a| a.method_name.to_s.strip.empty? }.map(&:first)
+    assert bare.empty?, "actions without a description: #{bare.inspect}"
+  end
+
   # ── Step 4: using the hierarchy ──
 
   def test_path_replaces_group

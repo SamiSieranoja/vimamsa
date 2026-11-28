@@ -135,9 +135,8 @@ reg_act("style.line.title", proc { buf.set_line_style(:title) }, "Set style of c
 reg_act("style.line.italic", proc { buf.set_line_style(:italic) }, "Set style of current line as italic")
 reg_act("style.line.clear", proc { buf.set_line_style(:clear) }, "Clear styles of current line")
 reg_act("buf.switcher", proc { vma.kbd.set_mode("S"); gui_select_buffer }, "Select buffer")
-reg_act "mode.minibuffer.end", proc { minibuffer_end }
 reg_act("search.replace.cmd", "invoke_replace", "Invoke replace")
-reg_act("buf.diff", "diff_buffer", "")
+reg_act("buf.diff", "diff_buffer", "Show unsaved changes: diff of the buffer against its file")
 reg_act("buf.diff.git", proc { git_diff_buffer }, "Show git diff of current file")
 reg_act("diffview.source", proc { diff_buffer_jump_to_source }, "Jump to corresponding line in source from diff buffer")
 reg_act("file.links", proc {

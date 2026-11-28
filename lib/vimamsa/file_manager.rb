@@ -79,7 +79,7 @@ class FileManager
 
     # bindkey "fexp l", ["fexp.right", proc { debug "==fexp_right==" }, ""]
     bindkey "fexp h", "fexp.chdir_parent"
-    bindkey "fexp esc", ["fexp.quit", proc { FileManager.with_cur { |fm| fm.quit } }, ""]
+    bindkey "fexp esc", ["fexp.quit", proc { FileManager.with_cur { |fm| fm.quit } }, "Close the file manager"]
     bindkey "fexp enter", "fexp.select"
     bindkey "fexp l", "fexp.select"
 

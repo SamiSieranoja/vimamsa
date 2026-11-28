@@ -50,7 +50,6 @@ ACTION_ALIASES = {
   start_browse_mode: "mode.browse",
   exit_browse_mode: "mode.browse.exit",
   toggle_kbd_passthrough: "mode.passthrough.toggle",
-  minibuffer_end: "mode.minibuffer.end",
   # help namespace (2026-11-20)
   show_key_bindings: "help.keys",
   show_free_key_bindings: "help.keys.free",
