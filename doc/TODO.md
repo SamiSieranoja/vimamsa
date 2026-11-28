@@ -261,22 +261,10 @@ Depends on / ties in with:
 
 See `doc/modules_settings_plan.md`.
 
-### Tab completes file names on the command line
+### Command line: complete command names after `:!`
 
-`:!cat /proc/cpu<tab>` should complete to `:!cat /proc/cpuinfo`. Today the command
-line (`lib/vimamsa/gui_command_line.rb`) handles only Escape, Up and Down. Tab
-does nothing useful.
-- Complete the word before the cursor as a path: absolute, `~/…`, or relative to the
-  current buffer's directory (or the working directory for unsaved buffers).
-- A single match is completed in place, with `/` added for a directory. Several
-  matches complete to their longest common prefix. A second Tab lists them, in the
-  message area or a small popup.
-- Works for `:!cmd` and `:e`, and anywhere a word looks like a path. Escape spaces,
-  or quote the path, as the shell needs.
-- Later: complete command names after `:!` from `$PATH`, and action ids after
-  `:a.` (`doc/action_names_plan.md`).
-- Test: in a temp directory with `foo_one`, `foo_two` and `bar/`, `:e ba<tab>` gives
-  `bar/`, and `:e fo<tab>` gives `foo_`.
+File names complete with Tab (see DONE). Left: complete the command name right after
+`:!` from `$PATH` (`CommandLine#complete`, `gui_command_line.rb`).
 
 ### Keymap syntax that isn't Ruby code (`map` strings and keymap files)
 
@@ -484,6 +472,14 @@ Constraints:
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Tab completes file names on the command line** (2026-11-26, uncommitted): Tab
+  completes the word before the cursor as a path (absolute, `~/`, or relative), anywhere
+  on the line; after `a.` it still completes action ids. One match completes in place
+  (`/` added for a directory), several to their common prefix, and the matches are listed
+  in the message area at once (not on a second Tab). Hidden files only when the typed name
+  starts with `.`. Spaces and shell characters are backslash-escaped, and `:e` unescapes
+  them. Relative paths, in completion and in `:e` and `:!`, are relative to the current
+  file's directory (the working directory for an unsaved buffer); `:!` now runs there.
 - **Descriptive names for key bindings that lack one** (2026-11-26, uncommitted): the
   last actions with an empty description got one (`bmark.select`, `bmark.delete`,
   `bmgr.select`, `bmgr.close`, `buf.diff`, `fexp.quit`); the dead `mode.minibuffer.end`

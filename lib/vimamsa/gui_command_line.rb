@@ -18,6 +18,11 @@ module Vimamsa
 #
 # Actions run with a.<id>!, e.g. :a.buf.save! — tab completes the id after
 # "a." one level at a time (namespaces, then the segments below them).
+#
+# Elsewhere tab completes the word before the cursor as a file path
+# (:e ~/Doc<tab>, :!cat /proc/cpu<tab>). Relative paths, here and in :e and
+# :!, are relative to the current file's directory (the working directory
+# for an unsaved buffer).
 class CommandLine
   attr_reader :history, :entry
 
@@ -62,7 +67,7 @@ class CommandLine
         history_move(-1)
         true
       when "Tab", "ISO_Left_Tab"
-        complete_action_id
+        complete
         true # keep focus in the entry
       else
         false
@@ -124,7 +129,7 @@ class CommandLine
     when "intro"
       exec_action("help.intro")
     when /\Ae\s+(\S.*)\z/
-      open_new_file(File.expand_path(Regexp.last_match(1).strip))
+      open_new_file(File.expand_path(unescape_path(Regexp.last_match(1).strip), base_dir))
     else
       eval_ruby(line)
     end
@@ -158,6 +163,67 @@ class CommandLine
     cands
   end
 
+  # Tab: an action id after "a.", else a file path. Returns the candidates.
+  def complete
+    r = complete_action_id
+    r.empty? ? complete_path : r
+  end
+
+  # Directory that relative paths are relative to: the current file's, or
+  # the working directory for an unsaved buffer.
+  def base_dir
+    fn = vma.buf&.fname
+    fn ? File.dirname(fn) : Dir.pwd
+  end
+
+  COMPLETE_LIST_MAX = 40 # candidates shown in the message
+
+  # Complete the word before the cursor as a file path: the only match in
+  # place (with "/" for a directory), or the matches' common prefix, with the
+  # matches shown as a message. Spaces and shell characters in the completed
+  # name are backslash-escaped. Returns the matches.
+  def complete_path
+    pos = @entry.position
+    text = @entry.text
+    before = text[0, pos]
+    word = before[/(?:\\.|[^\s\\])*\z/]
+    # An empty word only after ":e " or a shell command
+    return [] if word.empty? && before !~ /\A(e|!.*)\s\z/
+    path = unescape_path(word)
+    dpart = path[/\A.*\//] || ""
+    base = path[dpart.size..]
+    dir = dpart.empty? ? base_dir : File.expand_path(dpart, base_dir)
+    names = Dir.children(dir).select { |n| n.start_with?(base) } rescue []
+    names = names.reject { |n| n.start_with?(".") } unless base.start_with?(".")
+    names = names.sort.map { |n| File.directory?(File.join(dir, n)) ? n + "/" : n }
+    return names if names.empty?
+    common = names.reduce { |x, y|
+      i = 0
+      i += 1 while i < x.size && i < y.size && x[i] == y[i]
+      x[0, i]
+    }
+    if common.size > base.size
+      repl = escape_path(dpart + common)
+      @entry.text = before[0, before.size - word.size] + repl + text[pos..]
+      @entry.set_position(pos - word.size + repl.size)
+    end
+    if names.size > 1
+      shown = names.first(COMPLETE_LIST_MAX).join("  ")
+      shown += "  … (#{names.size})" if names.size > COMPLETE_LIST_MAX
+      message(shown)
+    end
+    names
+  end
+
+  # Backslash-escape what a shell would split or expand; ~ at the start stays.
+  def escape_path(p)
+    p.gsub(/[^\w\/.~+,:@%=-]/) { |c| "\\" + c }
+  end
+
+  def unescape_path(p)
+    p.gsub(/\\(.)/, '\1')
+  end
+
   private
 
   # Run Ruby at top level; locals persist across invocations because
@@ -177,10 +243,12 @@ class CommandLine
   # new buffer. GTK work is marshalled back onto the main loop.
   def shell_to_buffer(cmd)
     return if cmd.empty?
+    dir = base_dir
+    dir = Dir.pwd unless File.directory?(dir)
     Thread.new do
       begin
         require "open3"
-        stdout, stderr, status = Open3.capture3(cmd)
+        stdout, stderr, status = Open3.capture3(cmd, chdir: dir)
         GLib::Idle.add do
           out = stdout
           out += "\n[stderr]\n#{stderr}" if !stderr.empty?
