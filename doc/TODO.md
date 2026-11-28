@@ -480,7 +480,7 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Encrypted buffers no longer autosave in plaintext** (2026-11-29, uncommitted):
+- **Encrypted buffers no longer autosave in plaintext** (2026-11-29, `2f4daf7`):
   `Buffer#autosave` returns early when `@crypt` is set; it wrote the decrypted text
   next to the encrypted file. Tests in `tests/test_autosave.rb`.
 - **Tab completes file names on the command line** (2026-11-26, `ff4d443`): Tab
