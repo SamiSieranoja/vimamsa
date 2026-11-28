@@ -100,7 +100,7 @@ reg_act("sel.join.char", proc { |c|
     joined = if c == '"' || c == "'"
         lines.map { |l| c + l.gsub(/[\\#{c}]/) { |m| "\\" + m } + c }.join(", ")
       else
-        lines.join(c)
+        lines.join(c) # , J space: same as V J
       end
     joined + (t.end_with?("\n") ? "\n" : "")
   }
@@ -115,7 +115,8 @@ reg_act("sel.split.char", proc { |c|
         q = Regexp.escape(c)
         body.scan(/#{q}((?:\\.|[^\\#{q}])*)#{q}/m).map { |m| m[0].gsub(/\\(.)/m, '\\1') }
       else
-        body.split(c).map(&:strip).reject(&:empty?)
+        # , S space splits at any run of whitespace
+        body.split(c == " " ? /\s+/ : c).map(&:strip).reject(&:empty?)
       end
     parts = [body] if parts.empty?
     parts.join("\n") + (t.end_with?("\n") ? "\n" : "")

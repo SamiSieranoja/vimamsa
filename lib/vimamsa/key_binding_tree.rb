@@ -565,6 +565,9 @@ class KeyBindingTree
 
     if new_state == nil
       s1 = match_state[0].children.select { |s| s.key_name.include?("<char>") } # TODO: [0]
+      # Keys arrive by name; space is the one named key that is a character.
+      # (An explicit "X space" binding still wins: exact matches come first.)
+      c = " " if c == "space" and s1.any? and event_type == :key_press
       if s1.any? and (c.size == 1) and event_type == :key_press
         eval_s = s1.first.action.clone
         new_state = [s1.first]

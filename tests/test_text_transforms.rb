@@ -350,8 +350,7 @@ class TestTextTransforms < VmaTest
     assert_mode(:command)
   end
 
-  # A selection through a line end keeps that newline. (Space can't be the
-  # <char>: the key arrives as "space"; V J joins with spaces.)
+  # A selection through a line end keeps that newline
   def test_join_with_char_keeps_last_newline
     act("buf.insert_txt(\"x\\ny\\nz\")")
     act("buf.set_pos(0)")
@@ -399,5 +398,25 @@ class TestTextTransforms < VmaTest
     assert_eq "a\nb", vma.apply_conv(:sortlines, "b\na")
     assert_eq "a\nb\n", vma.apply_conv(:reverse_lines, "b\na\n")
     assert_eq "a\nb", vma.apply_conv(:reverse_lines, "b\na")
+  end
+
+  # Space can be the <char> too: the key arrives as "space"
+  def test_join_with_space
+    act("buf.insert_txt(\"a\\n b \\nc\")")
+    act("buf.set_pos(0)")
+    keys("v")
+    act("buf.set_pos(6)") # on c
+    keys(", J space")
+    assert_buf("a b c\n")
+  end
+
+  # , S space splits at any run of whitespace
+  def test_split_with_space
+    act("buf.insert_txt(\"a  b\\tc d\")")
+    act("buf.set_pos(0)")
+    keys("v")
+    act("buf.set_pos(7)") # on d
+    keys(", S space")
+    assert_buf("a\nb\nc\nd\n")
   end
 end

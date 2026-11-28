@@ -590,6 +590,10 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
   `, S "` / `, S '` take the strings out of a quoted list, unescaped. Tests in
   `tests/test_text_transforms.rb`.
 
+- **`<char>` bindings accept space** (2026-11-29): the key arrives as `"space"`, so
+  `X <char>` never matched it; now it gets `" "`. Explicit `X space` bindings still win.
+  `, J space` joins with spaces, `, S space` splits at runs of whitespace.
+
 - **A binding without a key no longer exits the editor** (2026-11-23, `49cef79`):
   `bindkey "fexp ", ...` in custom.rb reached `fatal_error` (`exit!`) and quit at start
   silently. Now reported and skipped; `fatal_error` prints its message.
