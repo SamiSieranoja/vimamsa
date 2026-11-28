@@ -142,4 +142,31 @@ class TestAutosave < VmaTest
   ensure
     cleanup_dirs
   end
+  # Autosave a modified buffer and wait for its background write.
+  def autosave_now(b, apath)
+    b.instance_variable_set(:@t_modified, Time.now + 1)
+    b.autosave
+    20.times { break if File.exist?(apath); sleep 0.05 }
+  end
+
+  def test_autosave_writes_sidecar
+    setup_dirs
+    b, path, apath = make_backed_buffer("secret text\n", "")
+    File.delete(apath)
+    autosave_now(b, apath)
+    assert(File.exist?(apath), "a plain buffer should be autosaved")
+  ensure
+    cleanup_dirs
+  end
+
+  def test_encrypted_buffer_not_autosaved
+    setup_dirs
+    b, path, apath = make_backed_buffer("secret text\n", "")
+    File.delete(apath)
+    b.set_encrypted("pass")
+    autosave_now(b, apath)
+    assert(!File.exist?(apath), "an encrypted buffer must not write a plaintext autosave")
+  ensure
+    cleanup_dirs
+  end
 end

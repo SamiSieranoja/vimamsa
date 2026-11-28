@@ -2020,6 +2020,9 @@ class Buffer < String
 
   def autosave
     return if @fname.nil?
+    # The sidecar would hold the decrypted text in plain next to the encrypted
+    # file. Skip it until autosave writes the encrypted format.
+    return if @crypt
     return if @t_modified <= @last_autosave
     apath = autosave_path
     contents = content_for_disk   # re-inflate closed folds (fold.rb)

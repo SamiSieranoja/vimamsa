@@ -468,10 +468,21 @@ Constraints:
   `doc/bundling_plan.md`.
 - Check each port with a full VM run (`run_tests_vm.rb`) or an AppImage build plus its smoke test.
 
+### Encrypted buffers: autosave in the encrypted format
+
+Autosave is skipped for encrypted buffers for now (see DONE), so they have no crash
+recovery. Write the sidecar through the same encryption as `Buffer#save`, decrypt it
+only for an unlocked buffer, and compare in memory (no plaintext temp file for the
+recovery diff). Sidecars written before the fix may still hold plaintext
+(`.<name>_vma_autosave` next to an encrypted file). Item 2 of `doc/code_review_report.md`.
+
 ## DONE
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Encrypted buffers no longer autosave in plaintext** (2026-11-29, uncommitted):
+  `Buffer#autosave` returns early when `@crypt` is set; it wrote the decrypted text
+  next to the encrypted file. Tests in `tests/test_autosave.rb`.
 - **Tab completes file names on the command line** (2026-11-26, `ff4d443`): Tab
   completes the word before the cursor as a path (absolute, `~/`, or relative), anywhere
   on the line; after `a.` it still completes action ids. One match completes in place
