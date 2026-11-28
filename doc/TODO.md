@@ -480,6 +480,13 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Saving reports failure; no truncated files** (2026-11-29, uncommitted): the file is
+  written on the main thread (`Buffer#write_contents_to_file`), into a temp file renamed
+  over the target (in place for hard links, files of other users, unwritable dirs;
+  symlinks followed; read-only files refused). `save` returns true / false / nil (dialog
+  pending); on failure the buffer stays modified, the autosave is kept and `:file_saved`
+  isn't called. `:wq` and Run Ruby only go on after a successful save; a failed Save As
+  keeps the old name. Item 1 of `doc/code_review_report.md`; tests in `tests/test_save.rb`.
 - **Encrypted buffers no longer autosave in plaintext** (2026-11-29, `2f4daf7`):
   `Buffer#autosave` returns early when `@crypt` is set; it wrote the decrypted text
   next to the encrypted file. Tests in `tests/test_autosave.rb`.

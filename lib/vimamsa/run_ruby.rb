@@ -21,7 +21,9 @@ def run_buffer_as_ruby(b = vma.buf)
   return message("No buffer to run") if b.nil?
   tmp = nil
   if b.fname
-    b.save if b.unsaved_changes?
+    if b.unsaved_changes? && b.save != true
+      return message("Not running #{File.basename(b.fname)}: it is not saved")
+    end
     path = b.fname
   else
     tmp = Tempfile.new(["vimamsa-run", ".rb"])

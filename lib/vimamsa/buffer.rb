@@ -1893,8 +1893,14 @@ class Buffer < String
     # end
     # end
 
+    old_fname = @fname
     set_filename(fpath)
-    save()
+    if save() == false
+      # Keep the old name: the buffer was not written to the new one
+      set_filename(old_fname)
+      gui_set_window_title(@title, @subtitle)
+      return
+    end
     # set_filename re-detects the language and drops the LSP client; attach the
     # one for the new language (e.g. an untitled buffer saved as foo.cpp).
     init_lsp if cnf.lsp.enabled?
@@ -1903,54 +1909,82 @@ class Buffer < String
 
   # original_format: write in the file's own encoding / line endings when the
   # user chose to keep them (save only; backups etc. stay UTF-8).
+  # Writes on the calling (main) thread, so no edit can come in between taking
+  # the text and finishing the write. Returns true when the file was written,
+  # false (with a message) when not.
   def write_contents_to_file(fpath, original_format: false)
     # content_for_disk re-inflates any closed folds so the file always holds the
     # fully expanded text (see fold.rb); equals self.to_s when nothing is folded.
     disk = content_for_disk
     raw = original_format && @crypt.nil? ? encode_for_disk(disk) : nil
     if raw
-      mode = "wb"
-      contents = raw
+      data = raw
     elsif @crypt != nil
-      mode = "wb+"
-      contents = Encrypt::HEADER_V2 + @crypt.encrypt(disk)
+      data = Encrypt::HEADER_V2 + @crypt.encrypt(disk)
     else
-      mode = "w+"
-      contents = disk
+      begin
+        # A binary buffer is written as its bytes, as IO#write did
+        data = self.encoding == Encoding::BINARY ? disk : disk.encode(self.encoding)
+      rescue Encoding::UndefinedConversionError => ex
+        # e.g. saving UTF-8 text as US-ASCII: save as UTF-8 instead
+        warn("Saving as UTF-8 because of: #{ex.class}: #{ex}")
+        data = disk.encode(Encoding::UTF_8)
+      end
     end
 
-    Thread.new {
+    begin
+      write_file_safely(fpath, data.b)
+    rescue SystemCallError, IOError => ex
+      message("Could not save #{fpath}: #{ex.message}")
+      return false
+    end
+    if cnf.auto_chmod_exec? && !@crypt && disk.match?(%r{\A#!\s*/\S})
       begin
-        io = File.open(fpath, mode)
-        io.set_encoding(self.encoding) unless raw # raw: already encoded bytes
-        io.write(contents)
-        io.close
-      rescue Encoding::UndefinedConversionError => ex
-        puts "Encoding::UndefinedConversionError"
-        # this might happen when trying to save UTF-8 as US-ASCII
-        # so just warn, try to save as UTF-8 instead.
-        warn("Saving as UTF-8 because of: #{ex.class}: #{ex}")
-        io.rewind
+        FileUtils.chmod("+x", fpath)
+        message("Set executable: #{fpath}")
+      rescue => e
+        message("chmod failed: #{e}")
+      end
+    end
+    true
+  end
 
-        io.set_encoding(Encoding::UTF_8)
-        io.write(contents)
-      rescue Errno::EACCES => ex
-        GLib::Idle.add { message("File #{fpath} not writeable"); false }
-        #TODO: show message box
+  # Write bytes to fpath without leaving a truncated file if writing fails:
+  # into a temporary file in the same directory, then renamed over the target.
+  # Writes in place instead when a rename would change what the path is: a
+  # file with other hard links, one owned by another user (the owner would
+  # change), or a directory we can't create files in. A symlink is followed,
+  # and its target is replaced.
+  def write_file_safely(fpath, bytes)
+    target = File.exist?(fpath) ? File.realpath(fpath) : fpath
+    st = File.exist?(target) ? File.stat(target) : nil
+    raise Errno::EISDIR, target if st&.directory?
+    # A rename would replace a read-only file without asking
+    raise Errno::EACCES, target if st && !File.writable?(target)
+    dir = File.dirname(target)
+    in_place = st && (!st.file? || st.nlink > 1 || st.uid != Process.euid) ||
+               !File.writable?(dir)
+    if in_place
+      File.open(target, "wb") { |io| io.write(bytes); io.flush; io.fsync }
+      return
+    end
+    tmp = File.join(dir, ".#{File.basename(target)}.vma_save_#{Process.pid}_#{rand(1 << 32)}")
+    begin
+      File.open(tmp, File::WRONLY | File::CREAT | File::EXCL, 0o600, binmode: true) do |io|
+        io.write(bytes)
+        io.flush
+        io.fsync
       end
-      @last_save = Time.now
-      GLib::Idle.add { refresh_title; false }
-      if cnf.auto_chmod_exec? && !@crypt && contents.match?(%r{\A#!\s*/\S})
-        begin
-          FileUtils.chmod("+x", fpath)
-          GLib::Idle.add { message("Set executable: #{fpath}"); false }
-        rescue => e
-          GLib::Idle.add { message("chmod failed: #{e}"); false }
-        end
+      if st
+        File.chmod(st.mode & 0o7777, tmp)
+        File.chown(nil, st.gid, tmp) rescue nil
+      else
+        File.chmod(0o666 & ~File.umask, tmp)
       end
-      debug "file saved on #{@last_save}"
-      sleep 3
-    }
+      File.rename(tmp, target)
+    ensure
+      File.delete(tmp) if File.exist?(tmp)
+    end
   end
 
   def check_if_modified_outside_callback(x)
@@ -2110,21 +2144,27 @@ class Buffer < String
     end
   end
 
+  # true: the file was written. false: writing failed (the buffer stays
+  # modified, a message says why). nil: not saved yet, a dialog asks first
+  # (Save As, or which file format to keep).
   def save()
-    return if @module.respond_to?(:on_save) and @module.on_save
+    return true if @module.respond_to?(:on_save) and @module.on_save
     check_if_modified_outside
     if !@fname
       save_as()
-      return
+      return nil
     end
     if file_format_desc && keep_file_format_on_save.nil?
       ask_file_format { save }
-      return
+      return nil
     end
-    message("Saving file #{@fname}")
-    write_contents_to_file(@fname, original_format: true)
+    return false unless write_contents_to_file(@fname, original_format: true)
+    @last_save = Time.now
+    refresh_title
+    message("Saved #{@fname}")
     delete_autosave_file
     hook.call(:file_saved, self)
+    true
   end
 
   def close()

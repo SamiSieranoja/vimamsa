@@ -122,8 +122,9 @@ class CommandLine
     when "q"
       exec_action("app.quit")
     when "wq"
-      buf.save
-      exec_action("app.quit")
+      # Quit only once the file is written: not when saving failed, and not
+      # while Save As or the file format question is still open
+      exec_action("app.quit") if buf.save == true
     when "reg", "registers", "di", "display"
       exec_action("edit.register.list")
     when "intro"
