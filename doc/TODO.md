@@ -480,7 +480,7 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Saving reports failure; no truncated files** (2026-11-29, uncommitted): the file is
+- **Saving reports failure; no truncated files** (2026-11-29, `3f4fcb9`): the file is
   written on the main thread (`Buffer#write_contents_to_file`), into a temp file renamed
   over the target (in place for hard links, files of other users, unwritable dirs;
   symlinks followed; read-only files refused). `save` returns true / false / nil (dialog
