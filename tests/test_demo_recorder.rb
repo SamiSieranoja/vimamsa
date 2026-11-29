@@ -1,4 +1,4 @@
-# Recording demos (demo_recorder.rb, doc/demo_recording_plan.md part 2):
+# Recording demos (demo_recorder.rb):
 # keys into steps, and a recorded demo played back (DemoPlayer user demos)
 class TestDemoRecorder < VmaTest
   K = DemoRecorder::Key

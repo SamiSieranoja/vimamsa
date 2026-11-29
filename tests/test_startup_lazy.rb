@@ -1,4 +1,4 @@
-# Startup shortcuts (doc/startup_speed_plan.md): garbage collection off while
+# Startup shortcuts: garbage collection off while
 # starting, and the red-colors gem (required by cairo) loaded only on use.
 class TestStartupLazy < VmaTest
   RED_COLORS = %r{red-colors[^/]*/lib/colors\.rb\z}

@@ -22,7 +22,7 @@ require "json"
 # inserted span is tracked by position, so concurrent edits would misplace the
 # final replacement.
 #
-# Code review mode (doc/dictation_code_review_plan.md):
+# Code review mode:
 #   C , ; r        -> dictation mode with review mode on (menu: "Start Dictation Code Review")
 #   dictation c    -> review mode on/off inside dictation mode
 # In review mode the mic is on only while a selection (v … or a mouse drag) is up.

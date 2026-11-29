@@ -15,9 +15,9 @@ def show_free_key_bindings()
   b.set_language("hyperplaintext")
 end
 
-# Categories of the key bindings page, in page order: [id, heading]
-# (doc/key_bindings_report_plan.md). Modules and minor modes get their own
-# "module:<name>" / "mode:<id>" categories after these.
+# Categories of the key bindings page, in page order: [id, heading].
+# Modules and minor modes get their own "module:<name>" / "mode:<id>"
+# categories after these.
 KEY_CATEGORIES = [
   ["motion", "Moving the cursor"],
   ["search", "Searching and jumping"],

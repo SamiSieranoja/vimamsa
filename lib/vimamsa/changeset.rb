@@ -1,7 +1,6 @@
 module Vimamsa
 
-  # One change to a whole document, as a walk from its start (see
-  # doc/delta_syntax_plan.md, "Changesets"):
+  # One change to a whole document, as a walk from its start:
   #   retain(n)     keep the next n characters
   #   delete(text)  remove the next characters, which are `text`
   #   delete(n)     remove the next n characters (the text is read on apply)
@@ -19,10 +18,10 @@ module Vimamsa
   # :insert. Neighbors of the same kind are merged, and at one position deletes
   # come before inserts, so equal changes have equal operations (==).
   #
-  # Step 1 of the plan: not used by the editor yet. Attributes (formatting),
-  # map_pos, compose and transform come in later steps.
+  # Not used by the editor yet.
   class ChangeSet
     OPS = [:retain, :delete, :insert].freeze
+
     def self.insert(pos, text)
       new.retain(pos).insert(text)
     end

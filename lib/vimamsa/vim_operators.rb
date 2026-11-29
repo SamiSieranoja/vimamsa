@@ -1,5 +1,5 @@
 module Vimamsa
-# Vim operators and motions (doc/vim_compatibility_plan.md, step 1).
+# Vim operators and motions.
 #
 # The keys are key sets (KeyBindingTree#define_key_set), combined by templates
 # in VIM_BINDINGS ("C <op> <motion>", ...), so every operator works with every

@@ -1,4 +1,4 @@
-# Vim registers (registers.rb, doc/vim_compatibility_plan.md step 4)
+# Vim registers (registers.rb)
 class TestRegisters < VmaTest
   # Put synchronously from the editor's copy (as in test_copy_paste): the
   # system clipboard is read asynchronously and may belong to another program

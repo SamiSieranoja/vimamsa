@@ -1,5 +1,5 @@
 module Vimamsa
-# Vim "." (doc/vim_compatibility_plan.md, step 4): repeat the last change.
+# Vim ".": repeat the last change.
 #
 # A change is a command run from Command mode that modified the buffer (d w,
 # x, p, > >, g U U, ...) or that started Insert or Replace mode (i, a, o, c w,

@@ -1,4 +1,4 @@
-# Form input mode (form_input.rb, doc/demo_recording_plan.md part 1): keys
+# Form input mode (form_input.rb): keys
 # in a form go through the key bindings, in mode F, and edit each field's
 # Buffer; the Gtk::Entry shows it. Also the shared key names (key_names.rb).
 class TestFormInput < VmaTest

@@ -1,5 +1,4 @@
-# Dotted action ids, the a.… reference and old-id aliases
-# (doc/action_names_plan.md, step 1).
+# Dotted action ids, the a.… reference and old-id aliases.
 class TestActionIds < VmaTest
   KEYS = %w[1 2 3 4 5].map { |n| "C , Q Q #{n}" }
 

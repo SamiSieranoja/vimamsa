@@ -17,8 +17,8 @@ class Action
   end
 end
 
-# Action ids are dotted paths, "move.word.next", from general to specific
-# (doc/action_names_plan.md). Older ids are symbols (:close_current_buffer).
+# Action ids are dotted paths, "move.word.next", from general to specific.
+# Older ids are symbols (:close_current_buffer).
 ACTION_ID_RE = /\A[a-z][a-z0-9_]*(\.[a-z0-9_]+)+\z/
 
 # Old id => new dotted id. ActionList, bindkey, unbindkey and macros resolve

@@ -341,7 +341,7 @@ for k, v in act_list
   reg_act(k, v[:proc], v[:desc])
 end
 
-# ── Actions that were Ruby-code bindings (doc/action_names_plan.md step 6) ──
+# ── Actions that were Ruby-code bindings ──
 # An action bound to a "<char>" key gets the typed character as its argument
 # (KeyBindingTree runs it as a.<id>!('<char>')).
 

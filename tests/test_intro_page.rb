@@ -1,7 +1,7 @@
 # The introduction page and the Vim summary (intro_page.rb, help/*.txt):
 # ⟦run:…⟧ links and their buttons, {key:…} placeholders, read-only help
 # buffers, the demo list above the key log, and when the page is shown at
-# start (doc/intro_page_plan.md)
+# start
 require "rbconfig"
 require "tmpdir"
 

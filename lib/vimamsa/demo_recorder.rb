@@ -1,7 +1,6 @@
 module Vimamsa
 # Records a demo like a macro (help.demo.record),
-# into the demo step format that DemoPlayer plays (doc/demo_recording_plan.md,
-# part 2). The keys are taken where every key comes in (the :key_input event
+# into the demo step format that DemoPlayer plays. The keys are taken where every key comes in (the :key_input event
 # of KeyBindingTree#match_key_conf, where DemoPlayer also feeds them), so
 # whatever goes through the key bindings is recorded, typing in forms too.
 #

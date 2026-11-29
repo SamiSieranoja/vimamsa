@@ -1,4 +1,4 @@
-# ChangeSet (lib/vimamsa/changeset.rb, doc/delta_syntax_plan.md step 1):
+# ChangeSet (lib/vimamsa/changeset.rb):
 # apply, invert and each_edit on plain strings. Not wired into the editor yet.
 class TestChangeSet < VmaTest
   ALPHA = ["a", "b", "c", "ä", "€", "\n", "xy", "\n\n", "ö\n"]

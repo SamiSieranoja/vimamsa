@@ -1,5 +1,4 @@
-# "." repeats the last change (dot_repeat.rb, doc/vim_compatibility_plan.md
-# step 4). The vim keymap has oracle tests against real vim in
+# "." repeats the last change (dot_repeat.rb). The vim keymap has oracle tests against real vim in
 # test_vim_bindings.rb.
 class TestDotRepeat < VmaTest
   def setup_text(s, pos = 0)

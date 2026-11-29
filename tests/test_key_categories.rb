@@ -1,5 +1,5 @@
 # Structured binding records (KeyBindingTree#bindings) and the categories of
-# the key bindings page (doc/key_bindings_report_plan.md steps 1-2).
+# the key bindings page.
 class TestKeyCategories < VmaTest
   def find(kbd, mode, keys)
     kbd.bindings.find { |b| b[:mode] == mode && b[:keys].join(" ") == keys }
@@ -116,7 +116,7 @@ class TestKeyCategories < VmaTest
     assert s.include?("◼ Operators, motions and text objects"), "key sets missing"
   end
 
-  # doc/action_names_plan.md step 6: every binding of every keymap runs a
+  # Every binding of every keymap runs a
   # named action with a description, not Ruby code. A new Ruby-string
   # binding fails here: register an action (reg_act) and bind its id.
   def test_every_binding_has_a_description

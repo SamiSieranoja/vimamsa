@@ -1,5 +1,5 @@
 module Vimamsa
-# Shared Vim bindings, used by both keymaps (doc/vim_compatibility_plan.md):
+# Shared Vim bindings, used by both keymaps:
 #   vim keymap:     bind_vim_bindings            binds the whole table
 #   vimlike keymap: bind_vim_bindings(only_free: true) after its own
 #                   bindings: binds only entries that don't conflict with

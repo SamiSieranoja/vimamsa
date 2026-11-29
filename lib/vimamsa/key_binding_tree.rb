@@ -744,7 +744,7 @@ class KeyBindingTree
     }
   end
 
-  # ── Key sets and templates (doc/vim_compatibility_plan.md, step 1) ──
+  # ── Key sets and templates ──
   #
   # A key set maps keys to values, e.g. the Vim operators and motions:
   #   define_key_set :op, { "d" => :delete, "g U" => :upcase }

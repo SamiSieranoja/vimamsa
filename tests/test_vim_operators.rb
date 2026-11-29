@@ -1,5 +1,5 @@
-# The operator + motion layer in the vimlike keymap (vim_operators.rb,
-# doc/vim_compatibility_plan.md step 1). Vimlike gets every combination of
+# The operator + motion layer in the vimlike keymap (vim_operators.rb).
+# Vimlike gets every combination of
 # the shared templates whose keys it doesn't use itself.
 #
 # CASES: [text with "|" at the cursor, vim keys, expected text, expected

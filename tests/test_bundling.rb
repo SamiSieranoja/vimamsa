@@ -1,8 +1,7 @@
 require "tmpdir"
 require "open3"
 
-# Code changes for running from a bundle (doc/bundling_plan.md, "Code changes
-# needed regardless of format").
+# Code changes for running from a bundle, needed whatever the bundle format.
 class TestBundling < VmaTest
   def with_env(name, val)
     old = ENV[name]

@@ -1,7 +1,6 @@
 require "benchmark"
 
-# LineTree: the treap that holds a buffer's line ends (lib/vimamsa/line_tree.rb,
-# doc/line_tree_plan.md).
+# LineTree: the treap that holds a buffer's line ends (lib/vimamsa/line_tree.rb).
 class TestLineTree < VmaTest
   def newline_positions(s)
     out = []

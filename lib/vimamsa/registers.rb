@@ -1,5 +1,5 @@
 module Vimamsa
-# Vim registers (doc/vim_compatibility_plan.md, step 4). Each register holds
+# Vim registers. Each register holds
 # text and whether it was copied as whole lines, so a put after yy or dd adds
 # lines below or above, wherever the text was copied.
 #

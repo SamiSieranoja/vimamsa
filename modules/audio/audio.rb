@@ -103,8 +103,7 @@ class Buffer < String
     afpath = File.expand_path(afpath)
     return if !File.exist?(afpath)
 
-    # GTK built without a media backend (the optional gtk-new AppImage,
-    # doc/appimage_old_base_plan.md) gives a GtkNoMediaFile, which plays nothing
+    # GTK built without a media backend (the optional gtk-new AppImage) gives a GtkNoMediaFile, which plays nothing
     mf = Gtk::MediaFile.new(afpath)
     if !audio_playback_available?(mf)
       if !$vma_audio_no_backend_told

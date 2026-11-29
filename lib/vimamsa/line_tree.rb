@@ -1,7 +1,6 @@
 module Vimamsa
 
-  # The line ends of a buffer, as an implicit treap of lines (see
-  # doc/line_tree_plan.md).
+  # The line ends of a buffer, as an implicit treap of lines.
   #
   # One node per line, in document order: `len` is the line's length in
   # characters with its "\n", `prio` a random priority (a parent's is higher than

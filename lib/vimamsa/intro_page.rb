@@ -1,5 +1,5 @@
 module Vimamsa
-# Help pages written as hyperplaintext templates in help/ (doc/intro_page_plan.md):
+# Help pages written as hyperplaintext templates in help/:
 #   intro      the introduction page: shown on the first start and from
 #              Help ▸ Introduction
 #   vim_intro  a one-screen summary of how vimlike differs from Vim

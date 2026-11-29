@@ -1,5 +1,5 @@
 module Vimamsa
-# Form input mode (doc/demo_recording_plan.md, part 1): typing in a form goes
+# Form input mode: typing in a form goes
 # through the key bindings, so the key log shows it and a demo can record and
 # replay it.
 #
@@ -371,8 +371,8 @@ def form_input_setup
   }
 end
 
-# The basic field editing keys, for mode (shared with the command line's
-# mode later: doc/demo_recording_plan.md)
+# The basic field editing keys, for mode (to be shared with the command line's
+# mode later)
 def bind_form_field_keys(mode)
   add_keys "form cat:edit", {
     "#{mode} <char>" => "form.insert.char",
