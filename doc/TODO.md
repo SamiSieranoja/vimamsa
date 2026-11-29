@@ -488,7 +488,7 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Autosave can't skip an edit** (2026-11-29, uncommitted): the timer thread only
+- **Autosave can't skip an edit** (2026-11-29, `76fff73`): the timer thread only
   wakes up; the check and the write run on the main loop, through `write_file_safely`
   (a failed write keeps the previous snapshot). `@last_autosave` is the edit time of
   the text written, not when the write finished. Item 4 of `doc/code_review_report.md`
