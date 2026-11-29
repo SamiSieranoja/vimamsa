@@ -102,4 +102,35 @@ class TestBufferChangeset < VmaTest
   ensure
     buf.instance_variable_set(:@read_only, false)
   end
+
+  # A mark inside deleted text moves to where the text was (it used to move
+  # back by the whole deleted length, before the start of the deletion)
+  def test_mark_inside_deleted_text
+    setup_text("0123456789\n")
+    buf.marks["a"] = 6
+    buf.marks["b"] = 9
+    assert buf.change { |c| c.retain(5).delete("5678") }, "change was refused"
+    assert_eq 5, buf.marks["a"]
+    assert_eq 5, buf.marks["b"]
+    assert_eq "9", buf[buf.marks["b"]]
+  end
+
+  # A mark where text is inserted keeps its number (bookmarks rely on it)
+  def test_mark_at_insert_keeps_its_number
+    setup_text("ab\ncd\n")
+    buf.marks["a"] = 3
+    buf.change { |c| c.retain(3).insert("new\n") }
+    assert_eq 3, buf.marks["a"]
+  end
+
+  # update_content (used by auto-format) keeps the cursor on its character
+  def test_update_content_keeps_cursor_on_its_text
+    setup_text("def f\nx = 1\nend\n")
+    buf.set_pos(buf.to_s.index("1"))
+    buf.update_content("def f\n  x = 1\nend\n")
+    drain_idle
+    assert_buf "def f\n  x = 1\nend\n"
+    assert_eq "1", buf[buf.pos]
+    assert_gtk_sync
+  end
 end

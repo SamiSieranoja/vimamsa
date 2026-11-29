@@ -128,6 +128,44 @@ module Vimamsa
       nil
     end
 
+    # Where position p of the old document is after the change (p is a
+    # character index, as a cursor or mark). For text inserted exactly at p:
+    #   assoc: :before  p stays before the inserted text (on its first
+    #                   character)
+    #          :after   p moves past it, staying on the character it was on
+    # A deleted character maps to the start of what replaced it (:before) or
+    # to the end (:after). Positions after the last operation move by the
+    # change in length before them.
+    def map_pos(p, assoc: :before)
+      o = 0 # position in the old document
+      n = 0 # position in the new document
+      i = 0
+      while i < @ops.size
+        op, v = @ops[i]
+        case op
+        when :retain
+          return n + (p - o) if p < o + v
+          o += v
+          n += v
+        when :delete
+          k = len_of(v)
+          if p < o + k
+            n += inserted_after(i) if assoc == :after
+            return n
+          end
+          o += k
+        when :insert
+          # After a delete, the insert is its replacement: it belongs to the
+          # deleted range, not to the position after it
+          replacing = i > 0 && @ops[i - 1][0] == :delete
+          return n if p == o && assoc == :before && !replacing
+          n += v.size
+        end
+        i += 1
+      end
+      n + (p - o)
+    end
+
     # The undo of this change: inserts become deletes and deletes inserts.
     # Needs the deleted texts (complete?; apply fills them in).
     def invert
@@ -202,6 +240,17 @@ module Vimamsa
     end
 
     private
+
+    # Size of the inserts right after op i (the replacement of a delete)
+    def inserted_after(i)
+      sum = 0
+      j = i + 1
+      while j < @ops.size && @ops[j][0] != :retain
+        sum += @ops[j][1].size if @ops[j][0] == :insert
+        j += 1
+      end
+      sum
+    end
 
     def join_deleted(a, b)
       a.is_a?(String) && b.is_a?(String) ? a + b : len_of(a) + len_of(b)

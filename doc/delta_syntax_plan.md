@@ -286,9 +286,14 @@ kind.
    apply only. Differs from the plan: LSP still gets one change per delete and per insert
    (a replace is two), and the position updates (marks, line ends, …) still run per
    delete and insert, until step 3.
-3. `map_pos`, and moving the position updates from `run_delta` onto it, one structure
-   at a time: marks, edit history, highlights, fold anchors, cursor. Keep line ends
-   specialized if faster, but tested.
+3. Done (2026-11-29): `map_pos(p, assoc: :before/:after)`. Marks (bookmarks too), edit
+   positions, fold anchors and the cursor (`auto_update_cpos`) are mapped once per
+   changeset (`Buffer#map_positions`), replacing `update_index` and
+   `update_cursor_pos`. Changes in behavior: a position inside deleted text moves to
+   where the text was (it moved back by the whole deleted length before), and the
+   cursor follows an insert just before it (it didn't for an insert at cursor − 1).
+   Kept specialized: line ends (the treap, tested against the text) and highlights,
+   which are columns per line until the next parse, not buffer positions.
 4. `compose`: undo groups become one changeset. `replace_range`, the case transforms
    and `:s` become one changeset each.
 5. Convert the 18 call sites to the constructors. Remove the adapter, the `INSERT` /

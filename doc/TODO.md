@@ -412,8 +412,9 @@ Replace the `[pos, op, len, text]` delta arrays with OT-style changesets (`retai
 `delete` / `insert`, with optional attributes), as in CodeMirror and Quill. They give
 one `map_pos` for every position-based structure, composed undo groups, formatting
 changes for WYSIWYG, and later `transform` for multiple cursors. Decided 2026-11-21.
-Plan: `doc/delta_syntax_plan.md`. Steps 1 and 2 are done (the `ChangeSet` class; the
-buffer, GTK view and undo work on changesets; see DONE). Next: step 3, `map_pos`.
+Plan: `doc/delta_syntax_plan.md`. Steps 1-3 are done (the `ChangeSet` class; the
+buffer, GTK view and undo work on changesets; positions mapped with `map_pos`; see DONE).
+Next: step 4, `compose`.
 
 ### Change log per file: undo across restarts, crash recovery
 
@@ -489,6 +490,11 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Changesets, step 3: positions mapped with `map_pos`** (2026-11-29, uncommitted):
+  `ChangeSet#map_pos(p, assoc:)`; marks, bookmarks, edit positions, fold anchors and the
+  cursor are mapped once per changeset (`Buffer#map_positions`), replacing `update_index`
+  and `update_cursor_pos`. A mark inside deleted text now moves to where the text was,
+  not before it. Tests in `tests/test_changeset.rb` and `tests/test_buffer_changeset.rb`.
 - **Changesets, step 2: the buffer applies changesets** (2026-11-29, `a645f55`):
   `Buffer#apply_changeset` replaces `run_delta`, `add_change` / `buf.change { |c| … }`
   replace `add_delta` (both kept as adapters). The GTK view applies each changeset in one

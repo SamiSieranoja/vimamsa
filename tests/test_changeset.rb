@@ -147,4 +147,57 @@ class TestChangeSet < VmaTest
       assert_eq out, ChangeSet.from_a(cs.to_a).apply(doc), ctx
     end
   end
+  def test_map_pos_examples
+    # "abcdef" -> "abXYcQef": XY inserted at 2, d replaced by Q
+    cs = ChangeSet.new.retain(2).insert("XY").retain(1).delete("d").insert("Q")
+    assert_eq "abXYcQef", cs.apply("abcdef")
+    assert_eq [0, 1, 2, 5, 6, 7, 8], (0..6).map { |p| cs.map_pos(p) }
+    assert_eq [0, 1, 4, 6, 6, 7, 8], (0..6).map { |p| cs.map_pos(p, assoc: :after) }
+    # an insert at the start and at the end of the document
+    assert_eq 0, ChangeSet.insert(0, "xy").map_pos(0)
+    assert_eq 2, ChangeSet.insert(0, "xy").map_pos(0, assoc: :after)
+    assert_eq 3, ChangeSet.insert(3, "xy").map_pos(3)
+    # a deleted range maps to where it was
+    assert_eq 1, ChangeSet.delete(1, "bcd").map_pos(3)
+    assert_eq 1, ChangeSet.delete(1, "bcd").map_pos(4)
+  end
+
+  # Documents of distinct characters, so each character that survives can be
+  # found in the result: map_pos must point at it
+  def test_map_pos_follows_characters
+    rng = Random.new(5)
+    pool = ("a".."z").to_a + ("α".."ω").to_a
+    300.times do
+      doc = pool.sample(rng.rand(0..30), random: rng).join
+      cs = ChangeSet.new
+      pos = 0
+      while pos < doc.size && rng.rand < 0.9
+        n = rng.rand(1..[doc.size - pos, 4].min)
+        case rng.rand(3)
+        when 0 then cs.retain(n)
+        when 1 then cs.delete(doc[pos, n])
+        else
+          cs.insert(Array.new(rng.rand(1..3)) { ["X", "Y", "Z", "1", "2", "\n"].sample(random: rng) }.join)
+          next
+        end
+        pos += n
+      end
+      out = cs.apply(doc)
+      ctx = "doc=#{doc.inspect} cs=#{cs.inspect} out=#{out.inspect}"
+      prev = { before: 0, after: 0 }
+      (0..doc.size).each do |p|
+        b = cs.map_pos(p)
+        a = cs.map_pos(p, assoc: :after)
+        assert b <= a, "before <= after at #{p}: #{ctx}"
+        assert b >= prev[:before] && a >= prev[:after], "monotonic at #{p}: #{ctx}"
+        prev = { before: b, after: a }
+        next if p == doc.size
+        idx = out.index(doc[p])
+        assert_eq idx, a, "character #{doc[p].inspect} (:after): #{ctx}" if idx
+        # :before is on the character or on text inserted right before it
+        assert idx - b == (b...idx).count { |j| !doc.include?(out[j]) }, "(:before) #{p}: #{ctx}" if idx
+      end
+      assert_eq out.size, cs.map_pos(doc.size), "end of the document: #{ctx}"
+    end
+  end
 end

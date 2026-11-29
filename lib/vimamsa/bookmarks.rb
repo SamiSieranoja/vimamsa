@@ -10,7 +10,7 @@ module Vimamsa
 # trusting the stored line number.
 #
 # While a bookmarked file is open, its position is also kept in the buffer's
-# @marks hash (key "bm:<id>"), which Buffer#update_index shifts on edits. On
+# @marks hash (key "bm:<id>"), which Buffer#map_positions moves on edits. On
 # save the stored line/text is refreshed from there.
 class Bookmarks
   attr_reader :list
@@ -216,7 +216,7 @@ class Bookmarks
 
   # Position stored in b.marks. Second char of the line (when there is one), so
   # that inserting text at the line start (e.g. "O") shifts the mark along with
-  # the line (update_index only shifts marks after the insert position).
+  # the line (map_positions only moves marks after the insert position).
   def anchor_pos(b, lpos, lines)
     line_start(b, lpos) + (lines[lpos].to_s.chomp.empty? ? 0 : 1)
   end

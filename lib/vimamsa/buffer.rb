@@ -801,9 +801,17 @@ class Buffer < String
       return nil
     end
     return cs if cs.empty?
+    # Positions are in the text before the change; map them all at once
+    map_positions(cs)
+    new_pos = cs.map_pos(@pos) if auto_update_cpos
     cs.each_edit do |pos, removed, inserted|
-      apply_delete(pos, removed, auto_update_cpos) unless removed.empty?
-      apply_insert(pos, inserted, auto_update_cpos) unless inserted.empty?
+      apply_delete(pos, removed) unless removed.empty?
+      apply_insert(pos, inserted) unless inserted.empty?
+    end
+    set_pos(new_pos) if auto_update_cpos && new_pos != @pos
+    # The panel shows each mark's line number and text
+    if equal?(vma.buf) && @marks.keys.any? { |k| k.is_a?(String) && k.size == 1 }
+      vma.gui&.file_panel_marks_changed
     end
     @deltas << cs
     # The version only guards the first apply; undo and redo apply it again
@@ -843,8 +851,8 @@ class Buffer < String
       dc[5] = get_line_and_col_pos(pos + len)
       @lsp.handle_delta(dc, @fname, @version)
     end
-    # Reloading from disk keeps the user's own edit positions (shifted by
-    # update_index) instead of recording the external changes.
+    # Reloading from disk keeps the user's own edit positions (moved by
+    # map_positions) instead of recording the external changes.
     if !@reloading
       if @edit_pos_history.any? and (@edit_pos_history.last - pos).abs <= 2
         @edit_pos_history.pop
@@ -859,28 +867,24 @@ class Buffer < String
     end
   end
 
-  def apply_delete(pos, removed, auto_update_cpos)
+  def apply_delete(pos, removed)
     n = removed.size
     before_edit(pos, DELETE, n, removed)
     self.slice!(pos, n)
     cleanup_deleted_images(removed)
-    update_index(pos, -n)
     update_line_ends(pos, -n, removed)
     update_highlights(pos, -n, removed)
-    update_cursor_pos(pos, -n) if auto_update_cpos
 
     @update_hl_startpos = pos - n
     @update_hl_endpos = pos
     add_hl_update(@update_hl_startpos, @update_hl_endpos)
   end
 
-  def apply_insert(pos, text, auto_update_cpos)
+  def apply_insert(pos, text)
     n = text.size
     before_edit(pos, INSERT, n, text)
     self.insert(pos, text)
     debug [pos, +n].inspect
-    update_index(pos, +n)
-    update_cursor_pos(pos, +n) if auto_update_cpos
     update_line_ends(pos, +n, text)
     update_highlights(pos, +n, text)
 
@@ -894,39 +898,15 @@ class Buffer < String
     end
   end
 
-  # Update cursor position after change in buffer contents.
-  # e.g. after processing with external command like indenter
-  def update_cursor_pos(pos, changeamount)
-    if @pos > pos + 1 && changeamount > 0
-      # @pos is after addition
-      set_pos(@pos + changeamount)
-    elsif @pos > pos && changeamount < 0 && @pos < pos - changeamount
-      # @pos is between removal
-      set_pos(pos)
-    elsif @pos > pos && changeamount < 0 && @pos >= pos - changeamount
-      # @pos is after removal
-      set_pos(@pos + changeamount)
-    end
-  end
-
-  def update_index(pos, changeamount)
-    # debug "pos #{pos}, changeamount #{changeamount}, @pos #{@pos}"
-    @edit_pos_history.collect! { |x| r = x if x <= pos; r = x + changeamount if x > pos; r }
-    # TODO: handle between removal case
-    for k in @marks.keys
-      #            debug "change(?): pos=#{pos}, k=#{k}, #{@marks[k]}, #{changeamount}"
-      if @marks[k] > pos
-        @marks[k] = @marks[k] + changeamount
-      end
-    end
-    # The panel shows each mark's line number and text
-    if equal?(vma.buf) && @marks.keys.any? { |k| k.is_a?(String) && k.size == 1 }
-      vma.gui&.file_panel_marks_changed
-    end
-    # Keep closed-fold placeholder anchors (fold.rb) in sync with edits elsewhere.
-    @fold_anchors&.each_key do |k|
-      @fold_anchors[k] = @fold_anchors[k] + changeamount if @fold_anchors[k] > pos
-    end
+  # Move the positions kept in the buffer to where their text is after cs:
+  # edit positions, marks (bookmarks too) and closed-fold anchors. A position
+  # where text is inserted keeps its number (assoc :before), so it then points
+  # to the start of the inserted text; bookmarks.rb (anchor_pos) relies on
+  # that. A position inside deleted text moves to where the text was.
+  def map_positions(cs)
+    @edit_pos_history.map! { |x| cs.map_pos(x) }
+    @marks.each_key { |k| @marks[k] = cs.map_pos(@marks[k]) }
+    @fold_anchors&.each_key { |k| @fold_anchors[k] = cs.map_pos(@fold_anchors[k]) }
   end
 
   # Flush @current_group into @edit_history and start a new group.
