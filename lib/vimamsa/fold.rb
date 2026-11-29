@@ -156,13 +156,9 @@ class Buffer < String
     nlines = body.count("\n")
     placeholder = _fold_placeholder(label, nlines)
 
-    # Insert the placeholder first, then delete the original block (now shifted
-    # past it). Deleting first would momentarily empty the buffer and trip
-    # add_delta's auto-trailing-newline guard, doubling the final newline.
+    # One change, so the buffer is never without its final newline in between
     new_undo_group
-    block_len = block_end - block_begin + 1
-    add_delta([block_begin, INSERT, placeholder.size, placeholder], true)
-    add_delta([block_begin + placeholder.size, DELETE, block_len], true)
+    add_change(ChangeSet.replace(block_begin, body, placeholder))
     new_undo_group
 
     anchor_id = (@fold_next_id += 1)
@@ -184,11 +180,8 @@ class Buffer < String
     line_end = self.index("\n", pos) || (self.size - 1)
     ph_len = line_end - pos + 1          # placeholder line incl. its \n
 
-    # Insert the body first, then delete the placeholder (now shifted past it);
-    # see _fold_close for why insert-before-delete avoids a doubled newline.
     new_undo_group
-    add_delta([pos, INSERT, rec.body.size, rec.body], true)
-    add_delta([pos + rec.body.size, DELETE, ph_len], true)
+    add_change(ChangeSet.replace(pos, self[pos, ph_len], rec.body))
     new_undo_group
 
     @folds.delete(rec)

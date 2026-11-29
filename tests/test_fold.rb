@@ -38,7 +38,7 @@ class TestFold < VmaTest
     assert_eq BLOCK, vma.buf.content_for_disk
   end
 
-  # Folding must not clobber the clipboard (uses add_delta, not delete_range).
+  # Folding must not clobber the clipboard (a changeset, not delete_range).
   def test_close_does_not_touch_clipboard
     seed(BLOCK)
     before = vma.clipboard.get()

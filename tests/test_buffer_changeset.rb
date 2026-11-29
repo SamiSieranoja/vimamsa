@@ -1,6 +1,7 @@
 # The buffer applies its edits as changesets: Buffer#change / #add_change,
 # undo and redo of a changeset with several edits, the GTK view kept in sync,
-# and the add_delta interface on top.
+# delete_chars / insert_chars, and whole-text changes (reload, search and
+# replace) as one changeset.
 class TestBufferChangeset < VmaTest
   def drain_idle
     super
@@ -82,13 +83,16 @@ class TestBufferChangeset < VmaTest
     assert_gtk_sync
   end
 
-  def test_add_delta_still_works
+  def test_delete_and_insert_chars
     setup_text("abcdef\n")
-    d = buf.add_delta([1, DELETE, 2], true)
-    assert_eq "bc", d[3], "a delete's text is returned in [3]"
-    buf.add_delta([0, INSERT, 2, "XY"], true)
-    # A delete past the end is cut at the end
-    buf.add_delta([5, DELETE, 100], true)
+    cs = buf.delete_chars(1, 2)
+    assert_eq ChangeSet.delete(1, "bc"), cs
+    buf.insert_chars(0, "XY")
+    # A delete past the end is cut at the end (the final "\n" comes back)
+    buf.delete_chars(5, 100)
+    # Positions outside the text do nothing
+    assert_eq nil, buf.delete_chars(-1, 1)
+    assert_eq nil, buf.insert_chars(buf.size + 1, "Q")
     drain_idle
     assert_buf "XYade\n"
     assert_gtk_sync

@@ -412,10 +412,9 @@ Replace the `[pos, op, len, text]` delta arrays with OT-style changesets (`retai
 `delete` / `insert`, with optional attributes), as in CodeMirror and Quill. They give
 one `map_pos` for every position-based structure, composed undo groups, formatting
 changes for WYSIWYG, and later `transform` for multiple cursors. Decided 2026-11-21.
-Plan: `doc/delta_syntax_plan.md`. Steps 1-4 are done (the `ChangeSet` class; the
-buffer, GTK view and undo work on changesets; positions mapped with `map_pos`; undo
-steps composed into one changeset; see DONE). Next: step 5, the call sites build
-changesets and the delta adapter goes.
+Plan: `doc/delta_syntax_plan.md`. Steps 1-5 are done: every edit is a `ChangeSet`, and
+the delta arrays are gone (see DONE). Left: step 6, attributes on operations (for
+WYSIWYG), and later `transform`.
 
 ### Change log per file: undo across restarts, crash recovery
 
@@ -491,6 +490,10 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Changesets, step 5: no more delta arrays** (2026-11-29, uncommitted): every call site
+  builds a changeset (`add_change`, `delete_chars`, `insert_chars`); fold and unfold, reload
+  from disk and `update_content` are one changeset each; LSP gets one change per edit.
+  `add_delta`, `run_delta`, `INSERT` / `DELETE` and the dead btree code are removed.
 - **Test fixes: Vim comparisons, keymap files in their own process, clipboard**
   (2026-11-29, `7b2d8f4`): the Vim comparison tests run real Vim with `+eval`
   (`tests/support/real_vim.rb`), not Neovim, and skip with the reason without one; the

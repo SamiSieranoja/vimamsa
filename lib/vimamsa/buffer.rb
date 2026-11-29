@@ -273,7 +273,7 @@ class Buffer < String
           itr = buf_ref.view.buffer.get_iter_at_child_anchor(anchor)
           next if itr.nil?
           pos = itr.offset
-          buf_ref.add_delta([pos, DELETE, 1], true)
+          buf_ref.delete_chars(pos, 1)
           buf_ref.calculate_line_and_column_pos
         }
         true
@@ -496,24 +496,24 @@ class Buffer < String
     refresh_title
   end
 
-  # Reload by applying only the differences as deltas, so that cursor, marks
-  # and edit positions move with the text around them (e.g. after the file
-  # was edited by an external program). The reload is one undo step.
+  # Reload by applying only the differences, as one change, so that cursor,
+  # marks and edit positions move with the text around them (e.g. after the
+  # file was edited by an external program). The reload is one undo step.
   def revert_by_diff(str)
     return if str == self.to_s
     v = view
     top = v&.top_visible_pos
     nvis = v&.visible_line_count
-    cur = @pos
+    cs = diff_changeset(str)
+    top_pair = reload_pos_pair(cs, top) if top
+    cur_pair = reload_pos_pair(cs, @pos)
     new_undo_group
     @reloading = true
-    for d in diff_deltas(str)
-      top = shift_pos_by_delta(top, d) if top
-      cur = shift_pos_by_delta(cur, d)
-      add_delta(d, true)
-    end
+    add_change(cs)
     @reloading = false
     new_undo_group
+    top = reload_pick(*top_pair) if top
+    cur = reload_pick(*cur_pair)
     set_pos(cur.clamp(0, [self.size - 1, 0].max))
     return if v.nil?
     # Keep the same text at the top of the view, unless that would leave the
@@ -538,28 +538,27 @@ class Buffer < String
     end
   end
 
-  # Map position p over delta d. An insert at p moves p only when it is a
-  # whole-line insert (ends in "\n"), so text added above a line start pushes
-  # it down but text added after the cursor on the same spot does not.
-  def shift_pos_by_delta(p, d)
-    if d[1] == INSERT
-      return p + d[2] if d[0] < p || (d[0] == p && d[3].end_with?("\n"))
-    elsif d[1] == DELETE
-      return d[0] if p >= d[0] && p < d[0] + d[2]
-      return p - d[2] if p >= d[0] + d[2]
-    end
-    p
+  # Where position p (the cursor, the top of the view) goes on a reload, in two
+  # steps around applying cs: before it, p before and after any text inserted
+  # at it; after it, reload_pick takes the second when that text ends in "\n".
+  # So lines added above a line start push it down, but text added at the
+  # cursor on the same line doesn't move it.
+  def reload_pos_pair(cs, p)
+    [cs.map_pos(p), cs.map_pos(p, assoc: :after)]
   end
 
-  # Deltas (in application order) that turn the buffer contents into newstr.
-  # Diffs by line, then by char inside each changed hunk so positions on
-  # lines that were only partly edited map precisely.
-  def diff_deltas(newstr)
-    deltas = []
-    pos = 0 # Position in the partially updated buffer
+  def reload_pick(a, b)
+    a != b && self[a...b].to_s.end_with?("\n") ? b : a
+  end
+
+  # The changeset that turns the buffer contents into newstr. Diffs by line,
+  # then by char inside each changed hunk, so positions on lines that were
+  # only partly edited map precisely.
+  def diff_changeset(newstr)
+    cs = ChangeSet.new
     for (op, a, b) in myers_diff(self.lines, newstr.lines, 1000)
       if op == :eq
-        pos += a.sum(&:size)
+        cs.retain(a.sum(&:size))
         next
       end
       del = a.join
@@ -570,17 +569,13 @@ class Buffer < String
       end
       for (o, x, y) in parts
         if o == :eq
-          pos += x.size
-          next
-        end
-        deltas << [pos, DELETE, x.size] if !x.empty?
-        if !y.empty?
-          deltas << [pos, INSERT, y.size, y]
-          pos += y.size
+          cs.retain(x.size)
+        else
+          cs.delete(x).insert(y)
         end
       end
     end
-    deltas
+    cs
   end
 
   # Myers diff of arrays a and b. Returns [[:eq, items, items] or
@@ -669,31 +664,6 @@ class Buffer < String
     gui_set_buffer_contents(@id, self.to_s)
   end
 
-  def sanitycheck_btree()
-    # lines = self.split("\n")
-
-    lines = self.scan(/([^\n]*\n)/).flatten
-
-    i = 0
-    ok = true
-    @bt.each_line { |r|
-      if lines[i] != r #or true
-        debug "NO MATCH FOR LINE:"
-        debug "i=#{i}["
-        # debug "[orig]pos=#{leaf.pos} |#{leaf.data}|"
-        # debug "spos=#{spos} nchar=#{leaf.nchar} epos=#{epos} a[]=\nr=|#{r}|"
-        debug "fromtree:|#{r}|"
-        debug "frombuf:|#{lines[i]}"
-        debug "]"
-        ok = false
-      end
-      i += 1
-    }
-
-    debug "BT: NO ERRORS" if ok
-    debug "BT: ERRORS" if !ok
-  end
-
   def set_content(str)
     @encrypted_str = nil
     @gui_update_highlight = true
@@ -712,13 +682,6 @@ class Buffer < String
     @line_ends = LineTree.from_string(self) # Array-like: see line_tree.rb
     words = scan_all_words
     Autocomplete.add_words(words, @id)
-
-    if cnf.btree.experimental?
-      @bt = BufferTree.new(self)
-      if cnf.debug?
-        sanitycheck_btree()
-      end
-    end
 
     @last_update = Time.now - 10
     debug("line_ends")
@@ -805,6 +768,7 @@ class Buffer < String
     map_positions(cs)
     new_pos = cs.map_pos(@pos) if auto_update_cpos
     cs.each_edit do |pos, removed, inserted|
+      before_edit(pos, removed, inserted)
       apply_delete(pos, removed) unless removed.empty?
       apply_insert(pos, inserted) unless inserted.empty?
     end
@@ -821,35 +785,14 @@ class Buffer < String
     cs
   end
 
-  # Old interface: run one [pos, INSERT/DELETE, len, text] delta. Returns the
-  # delta with a delete's text in [3], as before.
-  def run_delta(delta, auto_update_cpos = false)
-    cs = apply_changeset(changeset_from_delta(delta), auto_update_cpos)
-    return delta if cs.nil?
-    delta[3] = cs.each_edit.first[1] if delta[1] == DELETE && !cs.empty?
-    delta
-  end
-
-  def changeset_from_delta(d)
-    if d[1] == DELETE
-      ChangeSet.delete(d[0], d[3].is_a?(String) && d[3].size == d[2] ? d[3] : d[2])
-    else
-      ChangeSet.insert(d[0], d[3].to_s)
-    end
-  end
-
-  # One edit of apply_changeset: before the text changes, tell LSP (it needs
-  # the old line and column) and note the edit position.
-  def before_edit(pos, op, len, text)
+  # One edit of apply_changeset (removed replaced by inserted at pos): before
+  # the text changes, tell LSP (it needs the old lines and columns) and note
+  # the edit position.
+  def before_edit(pos, removed, inserted)
     @version += 1
-    if cnf.btree.experimental?
-      @bt.handle_delta(Delta.new(pos, op, len, text))
-    end
     if !@lsp.nil?
-      dc = [pos, op, len, text.to_s]
-      dc[4] = get_line_and_col_pos(pos)
-      dc[5] = get_line_and_col_pos(pos + len)
-      @lsp.handle_delta(dc, @fname, @version)
+      @lsp.handle_edit(@fname, @version, get_line_and_col_pos(pos),
+                       get_line_and_col_pos(pos + removed.size), removed.size, inserted)
     end
     # Reloading from disk keeps the user's own edit positions (moved by
     # map_positions) instead of recording the external changes.
@@ -869,7 +812,6 @@ class Buffer < String
 
   def apply_delete(pos, removed)
     n = removed.size
-    before_edit(pos, DELETE, n, removed)
     self.slice!(pos, n)
     cleanup_deleted_images(removed)
     update_line_ends(pos, -n, removed)
@@ -882,7 +824,6 @@ class Buffer < String
 
   def apply_insert(pos, text)
     n = text.size
-    before_edit(pos, INSERT, n, text)
     self.insert(pos, text)
     debug [pos, +n].inspect
     update_line_ends(pos, +n, text)
@@ -1539,13 +1480,13 @@ class Buffer < String
     end
     c = c.force_encoding("UTF-8");  #TODO:correct?
     c = "\n" if c == "\r"
-    add_delta([pos, INSERT, c.size, c], true)
+    insert_chars(pos, c)
     calculate_line_and_column_pos
   end
 
   def append(c)
     pos = self.size - 1
-    add_delta([pos, INSERT, c.size, c], true)
+    insert_chars(pos, c)
     calculate_line_and_column_pos
   end
 
@@ -1592,8 +1533,7 @@ class Buffer < String
       return
     end
 
-    #self.insert(insert_pos,c)
-    add_delta([insert_pos, INSERT, c.size, c], true)
+    insert_chars(insert_pos, c)
     #debug("encoding: #{c.encoding}")
     #debug "c.size: #{c.size}"
     calculate_line_and_column_pos
@@ -1607,35 +1547,20 @@ class Buffer < String
     end
   end
 
-  # Update buffer contents to newstr
-  # Change by taking diff of old/new content
+  # Update buffer contents to newstr, as one change from a diff of the old
+  # and new text, so the cursor and marks stay on their text (auto-format)
   def update_content(newstr)
     diff = Differ.diff_by_char(newstr, self.to_s)
-
-    da = diff.get_raw_array
-
-    pos = 0
-    posA = 0
-    posB = 0
-    deltas = []
-
-    for x in da
+    cs = ChangeSet.new
+    for x in diff.get_raw_array
       if x.class == String
-        posA += x.size
-        posB += x.size
+        cs.retain(x.size)
       elsif x.class == Differ::Change
-        if x.insert?
-          deltas << [posB, INSERT, x.insert.size, x.insert.clone]
-          posB += x.insert.size
-        elsif x.delete?
-          posA += x.delete.size
-          deltas << [posB, DELETE, x.delete.size]
-        end
+        cs.delete(x.delete) if x.delete?
+        cs.insert(x.insert.clone) if x.insert?
       end
     end
-    for d in deltas
-      add_delta(d, true, true)
-    end
+    add_change(cs, true)
   end
 
   def selection_active?

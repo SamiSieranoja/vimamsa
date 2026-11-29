@@ -302,8 +302,14 @@ kind.
    grep apply), `replace_with_char`, and search and replace over the whole buffer
    (`buf_replace`), which used `set_content` and so lost undo and marks. There is no
    `:s` command yet.
-5. Convert the 18 call sites to the constructors. Remove the adapter, the `INSERT` /
-   `DELETE` constants and the experimental btree `Delta` class.
+5. Done (2026-11-29): the call sites build changesets: `add_change(ChangeSet…)`, or
+   `delete_chars` / `insert_chars` where `add_delta`'s checks were needed (a position
+   outside the text does nothing, a delete is cut at the end). Folding and opening a
+   fold are one `replace` each; reload from disk (`diff_changeset`) and `update_content`
+   are one changeset each. LSP gets one change per edit (a replace is one). Removed:
+   `add_delta`, `run_delta`, the `INSERT` / `DELETE` constants and the btree code (its
+   `BufferTree` / `Delta` classes no longer existed). Kept: the GTK queue's names
+   (`@deltas`, `handle_deltas`).
 6. Attributes on operations, for `doc/wysiwyg_plan.md` (replaces its FORMAT delta).
 7. Later: `transform`, for multiple cursors and outside changes.
 

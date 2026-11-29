@@ -46,21 +46,18 @@ class Buffer < String
     add_change(cs, auto_update_cpos)
   end
 
-  # Old interface: delta = [pos, INSERT, len, text] or [pos, DELETE, len].
-  # Every caller applies at once (apply = true). A delete longer than the
-  # text is cut at its end, and a position outside the text is ignored.
-  def add_delta(delta, apply = true, auto_update_cpos = false)
-    return if !is_delta_ok(delta)
-    if delta[1] == DELETE
-      return if delta[0] >= self.size
-      # If go over length of buffer
-      if delta[0] + delta[2] >= self.size
-        delta[2] = self.size - delta[0]
-      end
-    end
-    cs = add_change(changeset_from_delta(delta), auto_update_cpos)
-    delta[3] = cs.each_edit.first[1] if cs && delta[1] == DELETE && !cs.empty?
-    delta
+  # Delete len characters at pos, as one change. A delete past the end of the
+  # text is cut there; a position outside the text does nothing.
+  def delete_chars(pos, len, auto_update_cpos = false)
+    return nil if pos < 0 || pos >= self.size || len <= 0
+    len = [len, self.size - pos].min
+    add_change(ChangeSet.delete(pos, self[pos, len]), auto_update_cpos)
+  end
+
+  # Insert text at pos, as one change; a position outside the text does nothing.
+  def insert_chars(pos, text, auto_update_cpos = false)
+    return nil if pos < 0 || pos > self.size || text.to_s.empty?
+    add_change(ChangeSet.insert(pos, text), auto_update_cpos)
   end
 
   # Indents whole buffer using external program
@@ -186,7 +183,7 @@ class Buffer < String
       # Delete as many chars forward as we are about to insert, stopping before newline
       line_end = current_line_range.last - 1  # position of last char before \n
       n = [text.size, [line_end - @pos + 1, 0].max].min
-      add_delta([@pos, DELETE, n], true) if n > 0
+      delete_chars(@pos, n) if n > 0
       insert_txt_at(text, @pos)
       set_pos(cursor_at_start ? @pos : @pos + text.size - 1)
     elsif @paste_lines
@@ -322,19 +319,19 @@ class Buffer < String
       # Delete current char
     elsif op == CURRENT_CHAR_FORWARD
       return if @pos >= self.size - 1 # May not delete last '\n'
-      add_delta([@pos, DELETE, 1], true)
+      delete_chars(@pos, 1)
 
       # Delete current char and then move backward
     elsif op == CURRENT_CHAR_BACKWARD
-      add_delta([@pos, DELETE, 1], true)
+      delete_chars(@pos, 1)
       @pos -= 1
 
       # Delete the char before current char and move backward
     elsif op == BACKWARD_CHAR and @pos > 0
-      add_delta([@pos - 1, DELETE, 1], true)
+      delete_chars(@pos - 1, 1)
       @pos -= 1
     elsif op == FORWARD_CHAR
-      add_delta([@pos + 1, DELETE, 1], true)
+      delete_chars(@pos + 1, 1)
     end
     set_pos(@pos)
     #recalc_line_ends
@@ -356,9 +353,9 @@ class Buffer < String
     return nil if s > e or target.nil? or (target >= s and target <= e + 1)
     txt = self[s..e]
     new_undo_group
-    add_delta([s, DELETE, txt.size], true)
+    delete_chars(s, txt.size)
     t = target > e ? target - txt.size : target
-    add_delta([t, INSERT, txt.size, txt], true)
+    insert_chars(t, txt)
     new_undo_group
     calculate_line_and_column_pos
     set_pos(t)
@@ -377,32 +374,16 @@ class Buffer < String
       s += "\n" + vma.clipboard.get()
     end
     vma.clipboard.set(s, kind: :delete) if register
-    add_delta([startpos, DELETE, (endpos - startpos + 1)], true)
+    delete_chars(startpos, endpos - startpos + 1)
     #recalc_line_ends
     calculate_line_and_column_pos
-  end
-
-  def is_delta_ok(delta)
-    ret = true
-    pos = delta[0]
-    if pos < 0
-      ret = false
-      debug "pos=#{pos} < 0"
-    elsif pos > self.size
-      debug "pos=#{pos} > self.size=#{self.size}"
-      ret = false
-    end
-    if ret == false
-      # crash("DELTA OK=#{ret}")
-    end
-    return ret
   end
 
   def delete_line()
     num_lines = get_repeat_num()
     lrange = line_range(@lpos, num_lines)
     s = self[lrange]
-    add_delta([lrange.begin, DELETE, lrange.end - lrange.begin + 1], true)
+    delete_chars(lrange.begin, lrange.end - lrange.begin + 1)
     vma.clipboard.set(s, linewise: true, kind: :delete)
     update_pos(lrange.begin)
     #recalc_line_ends

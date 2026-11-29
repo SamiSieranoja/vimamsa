@@ -278,37 +278,27 @@ class LangSrv
     end
   end
 
-  def handle_delta(delta, fpath, version)
+  # One edit, sent as textDocument/didChange: the text from start to stop
+  # (each [line, column] in the text before the edit, removed_len characters)
+  # replaced by inserted. Called before the buffer changes, so line_text sees
+  # the text these positions refer to.
+  def handle_edit(fpath, version, start, stop, removed_len, inserted)
     fpuri = file_uri(fpath)
-
-    # delta[0]: char position
-    # delta[1]: INSERT or DELETE
-    # delta[2]: number of chars affected
-    # delta[3]: text to add in case of insert
-
-    # Called before the buffer is changed, so line_text sees the old text the
-    # positions refer to.
-    sc = lsp_character(fpath, delta[4][0], delta[4][1])
-    changes = nil
-    if delta[1] == INSERT
-      changes = [{ 'rangeLength': 0, 'range': { 'start': { 'line': delta[4][0], 'character': sc }, 'end': { 'line': delta[4][0], 'character': sc } }, 'text': delta[3] }]
-    elsif delta[1] == DELETE
-      ec = lsp_character(fpath, delta[5][0], delta[5][1])
-      changes = [{ 'rangeLength': delta[2], 'range': { 'start': { 'line': delta[4][0], 'character': sc }, 'end': { 'line': delta[5][0], 'character': ec } }, 'text': "" }]
-    end
+    sc = lsp_character(fpath, start[0], start[1])
+    ec = removed_len == 0 ? sc : lsp_character(fpath, stop[0], stop[1])
+    changes = [{ 'rangeLength': removed_len,
+                 'range': { 'start': { 'line': start[0], 'character': sc },
+                            'end': { 'line': stop[0], 'character': ec } },
+                 'text': inserted }]
     debug changes.inspect, 2
-
-    if !changes.nil?
-      a = LSP::Interface::DidChangeTextDocumentParams.new(
-        text_document: LSP::Interface::VersionedTextDocumentIdentifier.new(uri: fpuri, version: version),
-        content_changes: changes,
-      )
-      pp a
-      # A notification: no id. With an id it is a request, which clangd
-      # rejects (-32601 method not found) without applying the change, so
-      # its copy of the file goes stale and positions point at the wrong text.
-      @writer.write(params: a, method: "textDocument/didChange")
-    end
+    a = LSP::Interface::DidChangeTextDocumentParams.new(
+      text_document: LSP::Interface::VersionedTextDocumentIdentifier.new(uri: fpuri, version: version),
+      content_changes: changes,
+    )
+    # A notification: no id. With an id it is a request, which clangd
+    # rejects (-32601 method not found) without applying the change, so
+    # its copy of the file goes stale and positions point at the wrong text.
+    @writer.write(params: a, method: "textDocument/didChange")
   end
 
   # Process id of the server (tests / introspection).
