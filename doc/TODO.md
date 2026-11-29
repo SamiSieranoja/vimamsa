@@ -490,7 +490,7 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Changesets, step 3: positions mapped with `map_pos`** (2026-11-29, uncommitted):
+- **Changesets, step 3: positions mapped with `map_pos`** (2026-11-29, `3060ae7`):
   `ChangeSet#map_pos(p, assoc:)`; marks, bookmarks, edit positions, fold anchors and the
   cursor are mapped once per changeset (`Buffer#map_positions`), replacing `update_index`
   and `update_cursor_pos`. A mark inside deleted text now moves to where the text was,
