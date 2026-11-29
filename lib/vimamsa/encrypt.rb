@@ -110,6 +110,14 @@ class Encrypt
     plain.force_encoding("utf-8")
   end
 
+  # The AES-256 key for salt, derived once and kept: for data that is
+  # encrypted in many small pieces under one salt (a file's change log), where
+  # deriving it per piece (600k PBKDF2 rounds) would be far too slow
+  def key_for(salt)
+    @keys ||= {}
+    @keys[salt] ||= derive_key(salt)
+  end
+
   private
 
   def derive_key(salt)

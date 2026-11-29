@@ -16,6 +16,9 @@
 - Saving and autosave write on the main thread, through `write_file_safely` (a temp
   file and a rename).
 
+Step 1 is done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`,
+`tests/test_history_log.rb`), not used by the editor yet. Act next on step 2.
+
 ## Goal
 
 One **change log** per file, in the data dir. It replaces the autosave sidecar and is
@@ -27,60 +30,90 @@ used for:
 - later: "show my changes since the last save" without running `diff`, and edit
   positions (`edit_pos_history`) remembered across restarts
 
-Its size is capped per file, and the oldest history is dropped first, so it never has
-to be emptied or compacted.
+**History is never cleared by saving.** The log keeps every change since the file was
+first logged, over any number of saves, so undo goes back past them. Its size is
+limited by settings (100 KB of log per file by default, `nil` for no limit). Over the
+limit, the oldest history is dropped first, so the log never has to be emptied or
+compacted.
 
 ## Layout
 
-```
-~/.local/share/vimamsa/history/<sha256 of the real path>/
-  meta        path, anchor, limits, format version
-  base        the text at the last save (zlib)
-  log         records, appended
-```
+One history file per file, **next to it**, in a hidden directory of its folder, so
+copying the folder to another computer takes the history along:
 
 ```
-log   = [ … undo history … ] ANCHOR [ … unsaved edits … ]
-base  = the text at ANCHOR
+notes/
+  todo.txt
+  .vimamsa/
+    todo.txt.hist
 ```
 
-- **Undo** runs records backward (`invert`) from the base copy. **Recovery** runs
-  records after the anchor forward from it. Neither one needs the file on disk.
+When the folder can't be written (read-only, another user's, a full stick), or with
+`cnf.history.location = :data_dir`, it goes to
+`~/.local/share/vimamsa/history/<sha256 of the real path>.hist` instead
+(`HistoryLog.path_for`). A symlink's history is next to its target.
+
+```
+file  = MAGIC  header  base  record  record  …  ANCHOR  record …
+          the undo history ┘                   └ unsaved edits
+base  = the text at the last ANCHOR
+```
+
+- **The base copy is only where replaying starts.** Any point of the history can be
+  rebuilt from it: forward (records after it) or backward (undoing records before it,
+  `text_at(i)`). **Undo** goes back to the first record; **recovery** replays the
+  records after the last anchor. Neither one needs the file on disk.
 - **Redo:** undo is linear, so the redo stack (records undone since the last edit)
-  is stored too. A new edit after an undo drops them, as now.
+  is stored too. A new edit after an undo drops it, as now.
 - **The base copy is the text at the last save,** not the oldest state. The file on
-  disk normally equals it, which makes the check below cheap. Dropping old history
-  then never touches it. (A base copy at the oldest state would have to be rewritten
-  every time old history is dropped.)
-- **Saving** writes a new base copy and moves the anchor to the end of the log.
-  Nothing is deleted. That's a second write of the same text, compressed.
-- In the data dir, not next to the file: no clutter, works for read-only
-  directories, and nothing appears in the user's project (or in git).
+  disk normally equals it, which makes the check below cheap, and dropping old
+  history never touches it.
+- **Between saves, records are appended.** **A save rewrites the file** (temp file
+  and rename): the header, the new base copy, the records and the new anchor. That's
+  a write of at most the size limit plus the compressed text, and the base copy and
+  its anchor always change together, so a crash can't separate them. The size limit
+  is applied there too.
 
-### Records
+### Blocks
 
 ```
-[len: u32][crc32: u32][payload]
-payload = Marshal or JSON of { kind:, changeset:, time:, cursor: }
-kind    = :edit | :anchor | :external | :undo | :redo
+[length: u32][crc32: u32][type: u8][payload]      the CRC covers type and payload
+type    = header (JSON, never encrypted) | base (zlib text) | record (JSON)
+header  = { "v": 1, "path": …, "salt": … }
+record  = { "k": kind, "cs": changeset.to_a, "t": time, "c": cursor }
+kind    = edit | undo | redo | external | anchor
 ```
 
+- `undo` / `redo` carry no changeset: they pop the undo or redo stack, which the
+  records before them define.
+- An `anchor` record carries the saved text's SHA-256, length and line count, and the
+  file's mtime, size and inode (for the cheap first check).
 - Appended on the main thread right after the change is applied, in order with
   edits, saves and undo, so no edit can be skipped (the race of review item 4).
-- Written with `write`, then flushed. `fsync` on save and at most every few seconds,
-  not per key.
-- When reading, the first record that's cut short or has a wrong CRC ends the log.
-  That's the normal result of a crash in the middle of an append.
+  Flushed on append, `fsync`ed on save.
+- When reading, the first block that's cut short, has a wrong CRC or can't be
+  decrypted ends the log. That's the normal result of a crash in the middle of an
+  append.
 - **Positions count characters in the full text on disk** (closed folds expanded,
   as `content_for_disk`), not in the buffer. After a restart the fold state differs,
   so buffer positions would point to the wrong place. Changesets on a folded buffer
   are mapped to disk positions before they're logged (`map_pos` through the folds).
 
-### The anchor
+### Next to the file: what to take care of
 
-Stores what the base copy is:
-- SHA-256 of the text, its length and its line count
-- the file's mtime, size and inode when it was saved, for a cheap first check
+- **Deleted text travels with the folder.** The history holds everything ever
+  deleted (a password removed from a config file). So: a "Clear history of this file"
+  action, and turning history off for a folder (a `.vimamsa/nohistory` file) or for
+  file patterns.
+- **Git:** when the file is in a git repository, add `.vimamsa/` to
+  `.git/info/exclude` (not committed) the first time a history file is written
+  there, so it doesn't show in `git status` or get committed by accident.
+- **Orphans:** renaming or deleting a file in the editor moves or deletes its
+  history. A file removed outside leaves its history behind; a "Clean up history"
+  action removes history files whose file is gone.
+- **Two computers** (a synced folder edited on both before syncing): the file no
+  longer matches any save in the history, so it's treated as an outside change; the
+  history up to the last common save is kept.
 
 ## Checking the history against the file
 
@@ -90,36 +123,44 @@ The file is hashed only when they differ, so big files aren't read again for not
 
 | File on disk vs. history | Action |
 |---|---|
-| Matches the base copy, no records after the anchor | Load the undo history silently. |
+| Matches the last save, no records after it | Load the undo history silently. |
 | Matches, with records after the anchor | The editor stopped with unsaved edits (a crash). Offer to replay them: Load / Show diff / Discard, as the autosave prompt does today. |
-| Differs, base copy is fine | Changed outside the editor. Add base → disk as one `:external` record ("External change"), which is the new anchor. History is kept, and the change can be undone. If there were unsaved edits too, ask: replay them on top (rebased onto the outside change), show a diff, or drop them. |
-| Base copy missing, too big to keep, or corrupt | Drop the history, with a message. Move the old directory aside (kept for a while) instead of deleting it. |
+| Matches an earlier save (`file_state` → `:older`; the file was put back with `git checkout` or a backup) | Rebuild that save's text (`text_at`) and add the step from the last saved text to it as one `:external` record, so it's in the history like any change and can be undone. Unsaved edits after the last save: ask, as for an outside change. |
+| Differs from every save, base copy is fine | Changed outside the editor. Add base → disk as one `:external` record ("External change"), which is the new anchor. History is kept, and the change can be undone. If there were unsaved edits too, ask: replay them on top (rebased onto the outside change), show a diff, or drop them. |
+| Base copy missing, too big to keep, or corrupt | Drop the history, with a message. Move the old history file aside (kept for a while) instead of deleting it. |
 
-A log for a file that no longer exists is kept until the total limit pushes it out,
-so a file that comes back (`git checkout`) gets its history back if it matches.
+A history file whose file no longer exists stays until it's cleaned up, so a file that
+comes back (`git checkout`) gets its history back if it matches.
 
 ## Limits and settings
 
 - `cnf.history.enabled` (default on): off means no change log at all, for users who
   don't want edit history on disk. Recovery then falls back to nothing, so the
   setting's description says so.
-- `cnf.history.max_kb` (per file, e.g. 1024): when the log grows past it, the
-  oldest undo records are dropped. Rewrite the log without them (temp file and
-  rename) in one go when it's over the limit by some margin, not once per record.
+- `cnf.history.location`: `:beside` (default: in `.vimamsa/` next to the file, the
+  data dir when the folder can't be written) or `:data_dir`.
+- `cnf.history.max_kb` (the records of one file): **100 by default**; `nil` keeps
+  unlimited history. Applied when saving: over the limit, the history is rewritten
+  in a short form to about 3/4 of it (`compact`): the newest undo steps, the whole
+  redo stack, and an anchor after each kept step whose text is an earlier save (so
+  an older save is still recognized). Undo then stops at the oldest step kept. Raw
+  records can't simply be cut from the front: a kept `undo` would then pop the
+  wrong step. The base copy doesn't count; it has its own limit below.
 - `cnf.history.max_base_kb` (e.g. 20000): larger files keep only the anchor hash, no
   base copy. Undo still works while the file is unchanged, but an outside change
   ends the history, and crash recovery is still possible because the file on disk
   is the base.
-- `cnf.history.max_total_mb` for the whole history dir: the directories used least
-  recently go first.
 - Test mode (`vma_test_mode?`) uses a temp history dir, as `--user-dir` does.
 
 ## Encrypted buffers
 
-Encrypt the base copy and each record's payload with the buffer's key (AES-GCM, as
-`Encrypt` already does for saving). The `meta` file holds no text. Simpler first
-step: no history for encrypted buffers (today's autosave skip), then encrypted
-records as a follow-up.
+An encrypted file's history is encrypted with the buffer's key: the base copy and
+each record with AES-256-GCM (a random nonce per block). The key comes from the
+buffer's password with PBKDF2, under one salt kept in the header, derived once
+(`Encrypt#key_for`): deriving it per record (600k rounds) would be far too slow. The
+header holds no text. A history that this key can't read (another password, or a
+plaintext history of a file that has since been encrypted) is replaced on the next
+save, not extended.
 
 ## Tests
 
@@ -141,22 +182,38 @@ records as a follow-up.
 
 ## Order
 
-1. The log format, reader and writer (records, CRC, anchor, base copy) as a plain
-   class with its own tests, not wired into the editor.
+1. Done: the history file, reader and writer (blocks, CRC, anchors, base copy, the
+   size limit, encryption, the location next to the file) as a plain class with its
+   own tests, not wired into the editor. `restore` gives the
+   text, the saved text, the undo and redo stacks (back to the first record, over all
+   saves) and the number of unsaved records; `text_at(i)` the text after any record;
+   `file_state(file)` compares the file with the saves (`:same`, `:older`,
+   `:changed`, `:missing`, `:unknown`), and `anchor_for(file)` names the matching
+   save.
 2. Crash recovery from the log. Then remove the `_vma_autosave` sidecar and its
    prompt (`check_autosave_load`); still read an existing old sidecar once, for
    users who upgrade with one on disk.
 3. Undo and redo after a restart.
 4. Outside changes as an `:external` undo step; the check before saving (review
    item 3) uses the anchor.
-5. Limits and cleanup of the history dir.
-6. Encrypted buffers.
+5. The care items for history next to the file: clear history, the per-folder
+   opt-out, `.git/info/exclude`, moving the history with a rename, cleaning up
+   orphans.
+6. Encrypted buffers in the editor (the history file already supports them).
+
+## Decisions (step 1)
+
+- **Payload: JSON**, the text as strings. Readable, and safe to load (Marshal can
+  build arbitrary objects).
+- **One history file per file, next to it** in `<folder>/.vimamsa/`, so it's
+  copied along with the folder; the data dir as the fallback or by choice.
+- **A save rewrites the history file** with the new base copy; between saves,
+  records are appended. Revisit for big files if saving them gets slow.
+- **Only a per-file limit** (`max_kb`), no total limit: the history files are
+  scattered over the user's folders, and each is small.
+- **A symlink's history is next to its target.** A file renamed outside the editor
+  starts a new history.
 
 ## Open questions
 
-- Is the base copy worth it for every save of a big file, or only every N-th save
-  with records in between? (Then the anchor and the base copy separate.)
-- Key by real path, so that a renamed file loses its history? Or also match by
-  content hash on open, to find it under the new name?
-- Payload format: Marshal is fast and compact but Ruby-only and version-sensitive;
-  JSON is readable and safer to load. Leaning JSON with the text as strings.
+- Find a renamed file's history by its content hash on open?

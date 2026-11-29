@@ -450,10 +450,12 @@ part of the WYSIWYG item.
 
 ### Change log per file: undo across restarts, crash recovery
 
-One log per file in the data dir: the text at the last save (base copy) plus the
-changes, capped in size per file. It replaces the `_vma_autosave` sidecar and gives undo and redo after a restart, crash recovery, and
-history that survives outside changes (the change becomes one undo step). Includes
-review items 3 and 4 (`doc/code_review_report.md`). Plan: `doc/history_log_plan.md`.
+One history file per file, next to it (`.vimamsa/` in its folder): the text at the
+last save (base copy) plus every change, kept over saves, limited by settings (100 KB
+of records per file by default). It replaces the `_vma_autosave` sidecar and gives
+undo and redo after a restart, crash recovery, and history that survives outside
+changes (the change becomes one undo step). Includes review items 3 and 4 (`doc/code_review_report.md`).
+Plan: `doc/history_log_plan.md`.
 
 ### Performance: line ends and UTF-8 indexing in large files
 
@@ -541,6 +543,12 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Change log per file, step 1: `HistoryLog`** (2026-11-29, uncommitted):
+  `lib/vimamsa/history_log.rb`, one history file per file, next to it in
+  `<folder>/.vimamsa/<name>.hist` (or the data dir): blocks with CRC, anchors, a base
+  copy, `restore`, `text_at` (any point, over all saves), `file_state` (also an older
+  save), a per-file size limit that keeps the newest steps, and encryption with the
+  buffer's key. Not used by the editor yet. Tests in `tests/test_history_log.rb`.
 - **Changesets, step 5: no more delta arrays** (2026-11-29, `268865a`): every call site
   builds a changeset (`add_change`, `delete_chars`, `insert_chars`); fold and unfold, reload
   from disk and `update_content` are one changeset each; LSP gets one change per edit.
