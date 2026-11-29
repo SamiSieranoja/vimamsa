@@ -491,8 +491,8 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Changesets, step 4: `compose`; one changeset per undo step** (2026-11-29,
-  uncommitted): `ChangeSet#compose` / `compose_all`; an undo group is one composed
+- **Changesets, step 4: `compose`; one changeset per undo step** (2026-11-29, `ba3a663`):
+  `ChangeSet#compose` / `compose_all`; an undo group is one composed
   changeset. `replace_range`, `replace_with_char` and whole-buffer search and replace are
   one change each; search and replace no longer replaces the buffer (`set_content`), so it
   can be undone and marks stay. Tests in `tests/test_changeset.rb` and
