@@ -8,7 +8,6 @@ class Editor
   # @!attribute [rw] kbd
   #   @return [KeyBindingTree]
   attr_accessor :converters, :fh, :bookmarks, :paint_stack, :kbd, :langsrv, :registers, :clipboard, :dot
-  #attr_writer :call_func, :update_highlight
 
   def initialize()
     # Thread.new{10000.times{|x|sleep(3);10000.times{|y|y+2};debug "FOOTHREAD #{x}"}}

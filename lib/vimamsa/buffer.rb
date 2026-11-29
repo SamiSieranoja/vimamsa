@@ -10,13 +10,13 @@ $ifuncon = false
 
 
 class Buffer < String
-  attr_reader :pos, :lpos, :cpos, :deltas, :edit_history, :fname, :call_func, :pathname, :basename, :dirname, :update_highlight, :marks, :is_highlighted, :syntax_detect_failed, :id, :lang, :images, :last_save, :access_time, :selection_active, :lsp, :edit_version
-  attr_writer :call_func, :update_highlight
+  attr_reader :pos, :lpos, :cpos, :deltas, :edit_history, :fname, :call_func, :pathname, :basename, :dirname, :marks, :is_highlighted, :syntax_detect_failed, :id, :lang, :images, :last_save, :access_time, :selection_active, :lsp, :edit_version
+  attr_writer :call_func
   # help_page: the name of the help page shown (intro_page.rb), else nil.
   # read_only: edits are refused (help pages). help_buttons: [[action,
   # Gtk::Button]] of a help page's ⟦run:…⟧ links.
   attr_accessor :help_page, :read_only, :help_buttons
-  attr_accessor :gui_update_highlight, :update_hl_startpos, :update_hl_endpos, :hl_queue, :syntax_parser, :highlights, :gui_reset_highlight, :is_parsing_syntax, :line_ends, :bt, :line_action_handler, :module, :active_kbd_mode, :title, :subtitle, :paste_lines, :mode_stack, :default_mode, :git_root, :needs_autosave_check
+  attr_accessor :gui_update_highlight, :syntax_parser, :highlights, :gui_reset_highlight, :is_parsing_syntax, :line_ends, :line_action_handler, :module, :active_kbd_mode, :title, :subtitle, :paste_lines, :mode_stack, :default_mode, :git_root, :needs_autosave_check
 
   @@num_buffers = 0
 
@@ -52,14 +52,12 @@ class Buffer < String
     @needs_autosave_check = false
 
     @crypt = nil
-    @update_highlight = true
     @syntax_detect_failed = false
     @is_parsing_syntax = false
     @last_update = Time.now - 100
     @highlights = {}
 
     set_filename(fname)
-    @hl_queue = []
     @line_action_handler = nil
     t1 = Time.now
 
@@ -709,15 +707,10 @@ class Buffer < String
     @syntax_parser = nil
 
     @is_highlighted = false
-    @update_highlight = true
-    @update_hl_startpos = 0
-    @update_hl_endpos = self.size - 1
 
     gui_set_buffer_contents(@id, self.to_s)
     @images = [] #TODO: if reload
     hpt_scan_images(self)
-
-    # add_hl_update(@update_hl_startpos, @update_hl_endpos)
   end
 
   def set_filename(filename)
@@ -736,13 +729,6 @@ class Buffer < String
 
     detect_file_language
     gui_set_window_title(@title, @subtitle)
-  end
-
-  def add_hl_update(startpos, endpos)
-    return if @is_highlighted == false
-
-    debug "@update_hl_endpos = #{endpos}"
-    @hl_queue << [startpos, endpos]
   end
 
   # Apply a ChangeSet to the text and everything that follows it: the GTK view
@@ -781,7 +767,6 @@ class Buffer < String
     # The version only guards the first apply; undo and redo apply it again
     cs.version = nil
     debug("CHANGESET=#{cs.inspect}", 2)
-    @update_highlight = true
     cs
   end
 
@@ -816,10 +801,6 @@ class Buffer < String
     cleanup_deleted_images(removed)
     update_line_ends(pos, -n, removed)
     update_highlights(pos, -n, removed)
-
-    @update_hl_startpos = pos - n
-    @update_hl_endpos = pos
-    add_hl_update(@update_hl_startpos, @update_hl_endpos)
   end
 
   def apply_insert(pos, text)
@@ -828,10 +809,6 @@ class Buffer < String
     debug [pos, +n].inspect
     update_line_ends(pos, +n, text)
     update_highlights(pos, +n, text)
-
-    @update_hl_startpos = pos
-    @update_hl_endpos = pos + n
-    add_hl_update(@update_hl_startpos, @update_hl_endpos)
 
     if text.include?("⟦img:")
       buf_ref = self
