@@ -2052,30 +2052,34 @@ class Buffer < String
     File.join(dir, ".#{base}_vma_autosave")
   end
 
+  # Runs on the main thread (see start_autosave_timer), so no edit can come in
+  # between taking the text and writing it. @last_autosave is the edit time
+  # of the text that was written, not the time the write finished: an edit
+  # made after the text was taken is newer and gets the next autosave.
   def autosave
     return if @fname.nil?
     # The sidecar would hold the decrypted text in plain next to the encrypted
     # file. Skip it until autosave writes the encrypted format.
     return if @crypt
     return if @t_modified <= @last_autosave
+    stamp = @t_modified
     apath = autosave_path
     contents = content_for_disk   # re-inflate closed folds (fold.rb)
-    Thread.new {
-      begin
-        File.open(apath, "w+") { |io| io.set_encoding(self.encoding); io.write(contents) }
-        @last_autosave = Time.now
-        debug "autosaved to #{apath}"
-      rescue => ex
-        debug "autosave failed: #{ex}"
-      end
-    }
+    # Temp file + rename: a failed write leaves the previous snapshot whole
+    write_file_safely(apath, contents.b)
+    @last_autosave = stamp
+    debug "autosaved to #{apath}"
+  rescue SystemCallError, IOError => ex
+    debug "autosave failed: #{ex}"
   end
 
+  # The timer only wakes up; the check and the write run on the GTK main loop,
+  # in order with edits, saves and the deletion of the sidecar.
   def start_autosave_timer
     @autosave_thread = Thread.new {
       loop do
         sleep AUTOSAVE_INTERVAL
-        autosave
+        GLib::Idle.add { autosave; false }
       end
     }
   end

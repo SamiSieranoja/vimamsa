@@ -414,6 +414,14 @@ one `map_pos` for every position-based structure, composed undo groups, formatti
 changes for WYSIWYG, and later `transform` for multiple cursors. Decided 2026-11-21.
 Plan: `doc/delta_syntax_plan.md`.
 
+### Change log per file: undo across restarts, crash recovery
+
+After the changesets item. One log per file in the data dir: the text at the last
+save (base copy) plus the changes, capped in size per file. It replaces the
+`_vma_autosave` sidecar and gives undo and redo after a restart, crash recovery, and
+history that survives outside changes (the change becomes one undo step). Includes
+review items 3 and 4 (`doc/code_review_report.md`). Plan: `doc/history_log_plan.md`.
+
 ### Performance: line ends and UTF-8 indexing in large files
 
 Measured 2026-11-21 in plain Ruby 3.4, ~55-character lines (`scan_indexes`,
@@ -480,6 +488,11 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Autosave can't skip an edit** (2026-11-29, uncommitted): the timer thread only
+  wakes up; the check and the write run on the main loop, through `write_file_safely`
+  (a failed write keeps the previous snapshot). `@last_autosave` is the edit time of
+  the text written, not when the write finished. Item 4 of `doc/code_review_report.md`
+  (the full fix is `doc/history_log_plan.md`). Tests in `tests/test_autosave.rb`.
 - **Saving reports failure; no truncated files** (2026-11-29, `3f4fcb9`): the file is
   written on the main thread (`Buffer#write_contents_to_file`), into a temp file renamed
   over the target (in place for hard links, files of other users, unwritable dirs;
