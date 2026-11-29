@@ -13,8 +13,8 @@ section, and `key_binding_category` (`key_bindings_report.rb`) makes the
 automatic `module:<name>` category.
 
 What a module adds must also go away when it is disabled. Today every module
-does that cleanup by hand in `<name>_disable` (color_highlight, tts, ollama,
-terminal, calculator, dictation), with `unbindkey` / `unreg_act` calls that have
+does that cleanup by hand in `<name>_disable` (audio, color_highlight, tts,
+ollama, terminal, calculator, dictation), with `unbindkey` / `unreg_act` calls that have
 to match its init code.
 
 ## Which tables

@@ -14,7 +14,7 @@ keymaps binding by binding.
 ## Operators and motions
 
 Done (2026-11-21): the operator + motion layer (`lib/vimamsa/vim_operators.rb`,
-step 1 of `doc/vim_compatibility_plan.md`). Every operator works with every motion and
+`doc/done/vim_compatibility.md`). Every operator works with every motion and
 text object, with counts before the operator and before the motion (`2d3w`):
 
 - Operators: `d c y gU gu g~ > <`. Doubled, they act on lines: `dd cc yy gUU >>`.

@@ -16,23 +16,27 @@ Goal:
 3. **Experimental modules** (Embedded Terminal, Scientific Calculator) go in their own
    section, apart from the stable ones.
 
-## Current state (verified)
+## Current state (checked 2026-11-29)
+
+Done: the audio playback extraction (section 7 C, 2026-11-24, `86ef9be`). Nothing
+else is started; act next on step 1 of "Implementation order".
 
 - `lib/vimamsa/gui_settings.rb`
   - `all_settings_defs` returns `SETTINGS_DEFS` plus a generated `"Modules"` section
     (keys `[:modules, <name>, :enabled]`, `:no_restart` taken from info).
   - `SettingsDialog#activate_no_restart_modules` loads the module and calls
     `<name>_init` / `<name>_disable` when a switch changes with `no_restart: true`.
-- `modules/<name>/<name>_info.rb` only returns `{ name:, no_restart: }`. All 6 modules
-  are `no_restart: true`.
-- Startup loading: `editor.rb:229-243` (stays as it is).
-- `gui_menu.rb:46` `Settings.Preferences` → `:show_settings` (`key_actions.rb:33`).
+- `modules/<name>/<name>_info.rb` only returns `{ name:, no_restart: }`. All 7 modules
+  (audio, calculator, color_highlight, dictation, ollama, terminal, tts) are
+  `no_restart: true`.
+- Startup loading: the module loop in `Editor#start` (stays as it is).
+- `gui_menu.rb`: `Settings.Preferences` → `app.settings`.
 - There is already a top-level **Modules** menu (`Menu#add_module_action`) that holds
   module *actions* such as "Insert Calculator". It is separate from this work but has
   the same name (see open question 1).
 - Tests that depend on the Modules section being inside `all_settings_defs`:
-  - `tests/test_module_interface.rb:79-97` (3 tests)
-  - `tests/test_color_highlight.rb:86-91` (`test_setting_exposed`)
+  - `tests/test_module_interface.rb` (3 tests)
+  - `tests/test_color_highlight.rb` (`test_setting_exposed`)
   - `tests/test_tts.rb`, `tests/test_dictation.rb` check `_info` structure (still valid,
     will be extended).
 
@@ -96,9 +100,8 @@ test VM (`$VM_NAME`) while implementing (see the last implementation step).
 #### Configuration info on the module page
 
 Each module's card also lists its **settings**, meaning the `cnf.*` keys a user can set
-in `~/.vimamsa/custom.rb` (or `settings.rb`). For now that information lives only in
-the comments at the top of the source files, such as `dictation.rb:24-41` and
-`tts.rb:15-17`.
+in `~/.config/vimamsa/custom.rb` (or `settings.rb`). For now that information lives
+only in the comments at the top of the source files (`dictation.rb`, `tts.rb`).
 
 - New `_info` key `config:`, an array of
   `{ key: "dictation.model", default: "large-v3", desc: "faster-whisper model (tiny…large-v3)" }`.
@@ -111,7 +114,7 @@ the comments at the top of the source files, such as `dictation.rb:24-41` and
 - Below the grid:
   - **Copy snippet** puts a ready-to-paste block on the clipboard, one
     `# cnf.<key> = <default>  # <desc>` line per setting.
-  - **Open custom.rb** reuses the existing `:edit_customrb` action and closes the
+  - **Open custom.rb** reuses the existing `app.customrb.edit` action and closes the
     dialog.
 - The values are read-only on the page. Editing them in the dialog is a possible
   follow-up. Read-only avoids a second, half-complete settings editor, and custom.rb
@@ -126,14 +129,14 @@ Settings per module, taken from the code:
 
 | Module | Settings (`cnf.` prefix) |
 |---|---|
-| dictation | `dictation.python` ("python3"), `.worker` (bundled whisper_worker.py), `.model` ("large-v3"), `.language` ("en"), `.device` ("auto"), `.compute_type` ("float16"), `.normalize` (true), `.initial_prompt` (none), `.chunk_secs` (4), `.idle_timeout` (300), `.startup_timeout` (600), `.source` ("autoaudiosrc") |
+| dictation | `dictation.python` ("python3"), `.worker` (bundled whisper_worker.py), `.model` ("large-v3"), `.language` ("en"), `.device` ("auto"), `.compute_type` ("float16"), `.normalize` (true), `.initial_prompt` (none), `.chunk_secs` (4), `.idle_timeout` (300), `.startup_timeout` (600), `.source` ("autoaudiosrc"), `.review_prefix` ("COMMENT:"), `.review_wrap` (80), `.review_range` (true), `.review_code_prompt` (true), `.review_block_comment` |
 | ollama | `ollama.model` ("qwen3.5:0.8b"), `.host` ("localhost"), `.port` (11434), `.timeout` (60), `.multi_temperature` (1.2) |
 | tts | `tts.voice` ("en_GB-alan-medium"), `.data_dir` ("~/piper-voices"), `.rate` (taken from the voice's .json, else 22050), plus the new `.piper` path |
 | color_highlight, calculator, terminal | none apart from the enable switch |
 | ack (extracted) | `default_search_extensions` (shared with the search form). Rename it to `ack.extensions`, keeping the old key as a fallback. |
-| auto_format (extracted) | `auto_format.formatters`, a hash `filetype → {cmd:, mode: :stdout/:inplace, ext:, ignore_exit_code:}`. The card shows the configured formatters, and the snippet includes the rubocop example from `conf.rb:190`. |
-| audio (extracted) | none today |
-| lsp (extracted) | `lsp.server.<name> = {name:, command:, type:, languages:}`, `workspace_folders`, `autocomplete.lsp.enabled`, `autocomplete.lsp.debounce`. The snippet is the solargraph/ruby-lsp/clangd block from `custom_example.rb:89-99`. |
+| auto_format (extracted) | `auto_format.formatters`, a hash `filetype → {cmd:, mode: :stdout/:inplace, ext:, ignore_exit_code:}`. The card shows the configured formatters, and the snippet includes the rubocop example from `conf.rb`. |
+| audio | `audio.enabled` (the old flag, mapped to `modules.audio.enabled`) |
+| lsp (extracted) | `lsp.server.<name> = {name:, command:, type:, languages:}`, `workspace_folders`, `autocomplete.lsp.enabled`, `autocomplete.lsp.debounce`. The snippet is the solargraph/ruby-lsp/clangd block from `custom_example.rb`. |
 
 #### Stable modules
 
@@ -210,7 +213,7 @@ Pull the scanning code out of `all_settings_defs`:
   it (and the tests can call it directly).
 - `all_settings_defs` → returns only `SETTINGS_DEFS`. It can be inlined or kept as an
   alias. Keeping it is less churn for the two tests that use it for non-module keys
-  (`test_autocomplete.rb:194`).
+  (`test_autocomplete.rb`).
 
 If a new file is created, add `require "vimamsa/modules_info"` to `rbvma.rb`.
 
@@ -239,13 +242,13 @@ If a new file is created, add `require "vimamsa/modules_info"` to `rbvma.rb`.
 
 ### 5. Wiring
 
-- `key_actions.rb`: `reg_act(:show_modules, proc { show_modules_dialog }, "Show modules")`.
-- `gui_menu.rb`: `add_to_menu "Settings.Modules", { :label => "Modules...", :action => :show_modules }`
+- `key_actions.rb`: `reg_act("app.modules", proc { show_modules_dialog }, "Show the modules")`.
+- `gui_menu.rb`: `add_to_menu "Settings.Modules", { :label => "Modules...", :action => "app.modules" }`
   directly below Preferences.
 - `SettingsDialog`: remove `activate_no_restart_modules` and the `:no_restart` /
   `:prev_value` code that only existed for the module tab.
-- Update the comments that point to the old place: `modules/calculator/calculator.rb:3`
-  ("Preferences → Modules"), `modules/color_highlight/color_highlight.rb:7`, and any
+- Update the comments that point to the old place: `modules/calculator/calculator.rb`
+  ("Preferences → Modules"), `modules/color_highlight/color_highlight.rb`, and any
   others found by `grep -rn "Modules" modules lib README.md`.
 
 ### 6. Tests
@@ -260,10 +263,10 @@ Add (`tests/test_modules_dialog.rb`):
 - `calculator` and `terminal` are `experimental: true`; the others are not.
 - `ModulesDialog.new` builds without error and produces one switch per module, split
   into the two sections.
-- Toggling calculator on in the dialog and pressing Save registers `:insert_calculator`;
+- Toggling calculator on in the dialog and pressing Save registers `calculator.insert`;
   toggling it off unregisters it. This replaces the coverage the old
   `activate_no_restart_modules` path had.
-- `:show_modules` is registered and in the Settings menu.
+- `app.modules` is registered and in the Settings menu.
 
 Run the full suite in the test VM (`./run_tests_vm.rb`, VM from `$VM_NAME`), not just the touched files.
 
@@ -289,9 +292,9 @@ verdict below.
 #### Extract (recommended)
 
 **A. ack — Content Search (ack)**
-- Code: `ack.rb` (204 lines, `FileContentSearch` + `Ack`), `:ack_search` in
-  `key_actions.rb:124,151` (registered twice, so one copy can go), `C , a` in
-  `key_bindings_vimlike.rb:336`, and the commented-out menu entry `gui_menu.rb:89`.
+- Code: `ack.rb` (`FileContentSearch` + `Ack`), the `ack.search` action
+  (`key_actions.rb`), `C , a` in `key_bindings_vimlike.rb`, and the commented-out
+  menu entry in `gui_menu.rb`.
 - Why: hard dependency on the external `ack` binary. Today, with ack missing, the search
   just returns nothing. Self-contained, with one entry point.
 - Default: on. Stable.
@@ -300,16 +303,14 @@ verdict below.
   and you can jump to them.
 - Requires:
   - `sudo apt install ack` (copy). The package is `ack` on current Ubuntu; `ack-grep` is
-    the old name, and README.md:59 needs fixing.
+    the old name, and README.md needs fixing.
   - Check: `which("ack")`.
 - Tests: `tests/test_ack.rb` loads or enables the module in setup.
 - Effort: small. This makes it the pilot extraction that proves out the pattern.
 
 **B. auto_format — Auto Format**
-- Code: `Buffer#auto_format` (`buffer_changetext.rb:42-88`), which already has a
-  `# TODO: rename ot auto-format. separate module?` comment, plus
-  `cnf.auto_format.formatters` (`conf.rb:190-197`), `:auto_indent_buffer`
-  (`key_actions.rb:208`) and `C , v`.
+- Code: `Buffer#auto_format` (`buffer_changetext.rb`), plus
+  `cnf.auto_format.formatters` (`conf.rb`), the `edit.indent.buf` action and `C , v`.
 - Why: every formatter is an external program, and the feature is self-contained.
 - Default: on. Stable.
 - Does: reformats the whole buffer with the formatter set for its file type (`C , v`).
@@ -319,38 +320,26 @@ verdict below.
     Check: `which`.
   - rufo (Ruby): `gem install rufo` (copy, no sudo needed for a user gem dir).
     Check: `which`.
-- `Buffer#auto_format` stays as a thin method that calls the module, or `:auto_indent_buffer`
+- `Buffer#auto_format` stays as a thin method that calls the module, or `edit.indent.buf`
   calls a module function directly. Pick whichever keeps `tests/test_auto_format.rb`
   unchanged.
 - Effort: small.
 
-**C. audio — Audio Playback**
-- Code: `audio.rb` (GStreamer `Audio` class), loaded by `editor.rb:218-220` behind
-  `cnf.audio.enabled`. Used by `⟦audio:path⟧` links in `hyper_plain_text.rb:31` and by
-  the `audio` minor mode plus bindings in `key_bindings_vimlike.rb:8,412,430-438` and
-  `key_bindings_vim.rb:22,346-350`. The vim file's comment already calls it "the audio
-  module".
-- Why: it's already opt-in, already described as a module, and needs GStreamer codecs.
-- Default: off. Stable.
-- Does: plays audio files linked from text as `⟦audio:file.mp3⟧`. Audio mode
-  (`C , m a`): `f`/`←` seek, `space`/`s` stop.
-- Requires:
-  - `sudo apt install gstreamer1.0-plugins-good gstreamer1.0-libav` for mp3 and other
-    codecs (copy).
-  - Check: `Gst::ElementFactory.find("playbin")`.
-- Migration: map `cnf.audio.enabled` to `cnf.modules.audio.enabled`.
-- `hyper_plain_text.rb` needs a guard: `defined?(Audio)` / `respond_to?`. A hook would be
-  cleaner (see color_highlight's `:view_*` hooks).
-- Effort: small to medium, because of the minor-mode bindings.
+**C. audio — Audio Playback** — done 2026-11-24 (`86ef9be`): `modules/audio/`, off by
+default; the old `cnf.audio.enabled` still enables it; the audio mode and the
+`⟦audio:…⟧` controls come with the module. Its card still needs the description and
+requirements (`gstreamer1.0-plugins-good gstreamer1.0-libav`; check
+`Gst::ElementFactory.find("playbin")`).
 
 **D. lsp — Language Server (LSP)**
 - Code:
-  - `langservp.rb` (564 lines) and `gui_outline_panel.rb` (was `gui_func_panel.rb`, 172).
-  - Startup in `editor.rb:222-227`.
+  - `langservp.rb` and `gui_outline_panel.rb` (the outline panel also outlines
+    Markdown and generated pages without LSP, so that part stays in core).
+  - Startup in `Editor#start`; servers start per project in the background.
   - LSP calls spread through `buffer.rb`, `gui_sourceview.rb` and
     `gui_sourceview_autocomplete.rb`.
   - Menu entries `View.OutlinePanel` / `Actions.LspRestart`.
-  - Setup through `cnf.lsp.server.*` in custom.rb (`custom_example.rb:89-99`).
+  - Setup through `cnf.lsp.server.*` in custom.rb (`custom_example.rb`).
 - Why: it's the biggest optional feature, already off by default, and needs external
   servers. Setup is also the hardest part for users today: they must find and uncomment
   config in custom.rb.
@@ -376,27 +365,25 @@ verdict below.
 #### Keep in core (not worth a module)
 
 - **Encryption** (`encrypt.rb`): no external deps (stdlib `openssl`). It's built into the
-  file open/save path (`editor.rb:648,717`, `buffer.rb:2008`). If it were disabled,
+  file open and save path (`editor.rb`, `Buffer#write_contents_to_file`). If it were disabled,
   encrypted files would open as unreadable data and might be saved over. It has to stay
   in core.
-- **Diff / git diff** (`diff_buffer.rb`): needs only `diff`/`git`, which are almost
-  always installed and already checked with `if_cmd_exists`. Keep it. The card text
-  could still list it under core features, which is optional.
+- **Diff** (`diff_buffer.rb`): the diff view and the unsaved-changes diff need only
+  `diff`. The git part is planned as its own module (TODO.md, "Git functions as a
+  separate module").
 - **Grep lines** (`search_replace.rb`, `Grep`): pure Ruby, core navigation. This is a
   different feature from ack.
 - **Run line in external terminal** (`terminal.rb#exec_in_terminal`): small. Its only
-  problem is the hardcoded `gnome-terminal`. Leave it in core and add a
-  `cnf.terminal.command` setting (out of scope here; noted as a follow-up). It must not
-  be mixed up with the embedded VTE `terminal` module.
+  problem is the hardcoded `gnome-terminal` (`cnf.terminal.command`: TODO.md, "AppImage
+  on non-Ubuntu distros"). It must not be mixed up with the embedded VTE `terminal`
+  module.
 - **Image display** (`gui_image.rb`), **xdg-open**, **desktop_install**: no optional
   deps, or deps that are always present.
-- `xclip` (`buffer_changetext.rb:104`): it belongs to a workaround that's commented out
-  and never called. Nothing to do.
 
 #### Resulting module list
 
-- **Stable:** ack (on), auto_format (on), color_highlight (on), audio, dictation, lsp,
-  ollama, tts.
+- **Stable:** ack (on), auto_format (on), color_highlight (on), audio (done), dictation,
+  lsp, ollama, tts.
 - **Experimental:** terminal, calculator.
 
 ## Implementation order
@@ -406,8 +393,8 @@ verdict below.
 2. Extend the 6 existing `_info.rb` files with description / requirements /
    experimental / usage / config.
 3. `ModulesDialog`, menu item, action, and copy/run/config setup buttons and checks.
-4. Extract **ack** (pilot), then **auto_format**, then **audio**: one commit each, full
-   suite after each.
+4. Extract **ack** (pilot), then **auto_format**: one commit each, full suite after
+   each (audio is done).
 5. Shared `~/.local/share/vimamsa/venv` setup and the `cnf.tts.piper` setting.
 6. Fix README.md "optional features" so it points to Settings ▸ Modules (and `ack`, not
    `ack-grep`).

@@ -13,13 +13,13 @@ into an item here.
 
 ## Open
 
-### Record demos; form input through the key bindings
+### The command line and the calculator entries through the key bindings
 
-Record a demo like a macro, into the demo step format, by capturing keys in
-`match_key_conf`. First, form fields get a form input mode: GTK widgets as the
-view, a vimamsa `Buffer` per field as the model, and the form window's keys going
-to the key bindings. Then typing in forms (e.g. `, r r`) records and replays too.
-Plan: `doc/demo_recording_plan.md`.
+Demo recording and form input mode are done (`doc/done/demo_recording.md`). The
+command line and the calculator module's entries still handle their own keys, so
+typing in them isn't in the key log and can't be recorded in a demo. Give the command
+line its own mode on the form field machinery, put the calculator entries in form
+mode, then remove `notify_entry_focus`. Plan: `doc/form_input_plan.md`.
 
 ### Faster startup
 
@@ -43,32 +43,25 @@ they're shown, the code under them can't be read: `AA` covers `# E`, `DD` covers
 
 ### More Vim bindings: missing motions and Visual modes
 
-The operator + motion layer (`2f4a6bc`, `vim_operators.rb`; step 1 of
-`doc/vim_compatibility_plan.md`) did the counts after operators (`d 3 w`) and the
-operator + motion combinations, with the motions `W` `B` `E` `t` `T` and marks.
-Named registers (`" <char>`) exist too. The gap list is in
-`doc/missing_vim_bindings.md`. Left:
+The operator + motion layer, registers and `.` are done
+(`doc/done/vim_compatibility.md`). Next, from `doc/vim_compatibility_plan.md`:
+1. **Missing motions** (step 1): `ge`, `,`, `%`, `{` / `}`, `(` / `)`, `H` / `L`,
+   `?`, `#`, half-page scrolling; and count commands (`>>` with a count, `ctrl-x`,
+   counts for `r`, `p`, `J`).
+2. **Visual modes** (step 2): line-wise `V`, block `ctrl-v`, `o` / `gv`.
 
-1. **Missing motions** (added to the motion key set, they work after operators too):
-   `ge`, `,` (`;` exists), `%`, `{` / `}`, `(` / `)`, `H` / `L` (`M` is taken in
-   vimlike), `#`.
-2. **Doubled operators / other count commands**:
-   - `>>` / `<<` with counts (Visual `>` / `<` are in vimlike)
-   - `ctrl-x` (`ctrl-a` is in vimlike; vimlike uses `C ctrl-x` for uncommenting)
-   - check that `3 r x`, `3 p` and `J` / `gJ` with counts apply the count correctly
-3. **Larger, already planned**: line-wise `V`, block `ctrl-v`, `o` / `gv` in Visual
-   mode. See plan steps 4–5.
+The gap list is in `doc/missing_vim_bindings.md`.
 
-Where there's a choice, new vimlike bindings avoid alt-/ctrl- chords. Each needs
-tests (`keys(...)` + `assert_buf`), checked against real Vim where possible
-(`tests/test_vim_operators.rb`).
+### Key bindings page: small wording fixes
 
-### Organize the "Show key bindings" page
-
-Steps 1-3 and 5 of `doc/key_bindings_report_plan.md` are done (binding records,
-categories, the new page layout, descriptions; see its DONE). Left: step 4, a
-text-object table and readable rendering of `<char>` / `<num>` templates, so
-bindings like `[C] d i <char>` don't show as raw templates.
+The page is organized (`doc/done/key_bindings_page.md`). Left:
+- `<op> <textobj>  Apply <op> to text object <char>` and `<textobj>  Select text object
+  <char>` name a `<char>` that isn't in the keys; say "Apply <op> to a text object"
+  (the objects are listed in the operators section).
+- Counts are written two ways: `d e / d <num> e` next to `G  Go to line <count>`.
+  Show `<num>` as `<count>` on the page.
+- The conflict report still walks the tree itself (`kbd_leaf_bindings`) instead of
+  using `KeyBindingTree#bindings`.
 
 ### AppImage on non-Ubuntu distros
 
@@ -220,7 +213,7 @@ find, which is part of why this panel is needed.
 
 Comments / design decisions:
 - **Content is derived, not hardcoded.** Use a curated list of ~20 action symbols
-  (the same `BASIC_ACTIONS` list proposed in `doc/key_bindings_report_plan.md`, so the
+  (the `BASIC_ACTIONS` list in `key_bindings_report.rb`, so the
   panel and the "Basics" section of the full page agree). Look up their keys in the
   live tree (`KeyBindingTree#act_bindings[mode][action]`, `key_binding_tree.rb:89,799`).
   That way the panel is right for vimlike, vim and notepad, and for rebinds in
@@ -338,10 +331,10 @@ a key name.
     writing Ruby. Loading a file is just `map(File.read(path))`, with the file name
     used in error messages.
 - Lines starting with `#` are comments. A section line such as `[motion]` sets the
-  category for the lines below it (`doc/key_bindings_report_plan.md`).
+  category for the lines below it (`doc/done/key_bindings_page.md`).
 - Conditions (today `I tab(vma.buf.view.autocp_active)`) become named conditions
   defined in Ruby: `I tab  edit.complete.next  when completion_open`.
-- Key sets for operators and motions (`doc/vim_compatibility_plan.md`, step 1) need a
+- Key sets for operators and motions (`doc/done/vim_compatibility.md`) need a
   block syntax, e.g. `set op` … `end`, plus template lines like `C <op> <motion>
   operator.motion`.
 - No Ruby code in the keymap syntax. The Ruby-string bindings get named actions first (the
@@ -400,8 +393,8 @@ stage the current file.
 ### Open links in Markdown files, as with hpt `⟦…⟧` links
 
 Enter (`handle_line_action`) on a link in a `.md` file should open it, as it does
-for hyperplaintext links `⟦file⟧`. For example `[vimlike_vim_conflicts.md]` or
-`[the report](vimlike_vim_conflicts.md)` in `doc/vim_compatibility_plan.md`.
+for hyperplaintext links `⟦file⟧`. For example
+`[vimlike_vim_conflicts.md](vimlike_vim_conflicts.md)` in `doc/missing_vim_bindings.md`.
 
 Why it fails today (`Buffer#get_cur_nonwhitespace_word`, `buffer.rb:1514`):
 - The word under the cursor is cut at white space, so it keeps the brackets:
@@ -444,21 +437,21 @@ the selection, and a view that lists all `COMMENT:` lines in the project (grep) 
 through later.
 Track the comment target with a line mark instead of re-finding the line by its text.
 
-### Changesets as the change format
+### Changesets: `transform`
 
-Replace the `[pos, op, len, text]` delta arrays with OT-style changesets (`retain` /
-`delete` / `insert`, with optional attributes), as in CodeMirror and Quill. They give
-one `map_pos` for every position-based structure, composed undo groups, formatting
-changes for WYSIWYG, and later `transform` for multiple cursors. Decided 2026-11-21.
-Plan: `doc/delta_syntax_plan.md`. Steps 1-5 are done: every edit is a `ChangeSet`, and
-the delta arrays are gone (see DONE). Left: step 6, attributes on operations (for
-WYSIWYG), and later `transform`.
+Every edit is a `ChangeSet` (`doc/done/changesets.md`). Not done yet:
+`a.transform(b)`, which rewrites `b`, made against the same text as `a`, so that it
+applies after `a` with the same intent (if `a` inserts at 2 and `b` deletes at 8, `b′`
+deletes at 8 + the inserted length). Needed for multiple cursors, and for changes
+computed against an older text: LSP edits that arrive after more typing, unsaved edits
+replayed over an outside change (`doc/history_log_plan.md`). Property test:
+`apply(b′, apply(a, doc)) == apply(a′, apply(b, doc))`. Attributes on operations are
+part of the WYSIWYG item.
 
 ### Change log per file: undo across restarts, crash recovery
 
-After the changesets item. One log per file in the data dir: the text at the last
-save (base copy) plus the changes, capped in size per file. It replaces the
-`_vma_autosave` sidecar and gives undo and redo after a restart, crash recovery, and
+One log per file in the data dir: the text at the last save (base copy) plus the
+changes, capped in size per file. It replaces the `_vma_autosave` sidecar and gives undo and redo after a restart, crash recovery, and
 history that survives outside changes (the change becomes one undo step). Includes
 review items 3 and 4 (`doc/code_review_report.md`). Plan: `doc/history_log_plan.md`.
 
@@ -515,6 +508,26 @@ Constraints:
 - Update the references in `CLAUDE.md`, `doc/vm_snapshots_plan.md` and
   `doc/done/appimage.md`.
 - Check each port with a full VM run (`run_tests_vm.rb`) or an AppImage build plus its smoke test.
+
+### Remove unused code: legacy tests.rb, unbound actions
+
+Tier A is done. Left: delete the legacy in-editor test runner `tests.rb` (tier B), prune
+ten registered actions that nothing binds or calls (tier C, a feature decision), and
+optionally sweep commented-out code (tier D). Plan: `doc/unused_code_plan.md`.
+
+### Registries for definitions modules and custom.rb can change
+
+Not started. Tables such as `KEY_CATEGORIES`, `SETTINGS_DEFS` and the context menu items
+are constants, so a module can't add to them and `custom.rb` can't change them; each
+module also undoes its additions by hand in `<name>_disable`. A `Registry` with owners
+would do both. Plan: `doc/registries_plan.md`.
+
+### Resettable test VM
+
+Not started. The test VM is provisioned once and keeps every run's leftovers, so "does
+it install and run on a fresh Ubuntu?" isn't tested any more. VirtualBox snapshots
+(`clean`, `provisioned`) and a `VM_RESET` mode in `run_tests_vm.rb` fix that, and give
+clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 ### Encrypted buffers: autosave in the encrypted format
 

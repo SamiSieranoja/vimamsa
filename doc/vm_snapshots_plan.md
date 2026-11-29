@@ -116,10 +116,12 @@ with a new Ubuntu point release), rebuild `clean` from a newer ISO, or restore i
 
 ## AppImage testing (later)
 
-Once the AppImage exists, add `VM_RESET=clean` runs that **don't provision**. They
-copy in only the AppImage and run the smoke test (`doc/done/appimage.md`, "Tests"). This is the real check that nothing is missing from the bundle, because
-`clean` has no GTK `-dev` packages or Ruby. Other distros (Fedora, KDE) would be more
-VMs with the same `clean` snapshot scheme.
+The AppImage exists (`doc/done/appimage.md`); `run_tests_vm.rb --appimage` runs the
+suite on it, but in the provisioned VM. Add `VM_RESET=clean` runs that **don't
+provision**: they copy in only the AppImage and run the smoke test. That's the real
+check that nothing is missing from the bundle, because `clean` has no GTK `-dev`
+packages or Ruby. Other distros (Fedora, KDE) would be more VMs with the same `clean`
+snapshot scheme.
 
 ## Disk and safety
 

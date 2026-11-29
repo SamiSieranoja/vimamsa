@@ -7,11 +7,14 @@
   edits. A big file is rewritten in full every time. The sidecar clutters the
   directory, can't be written next to a file in a read-only directory, and is skipped
   for encrypted buffers (it would hold plaintext).
-- **Undo** (`@edit_history`, groups of delta arrays) lives in memory only. It's gone
-  after a restart, and after a reload from disk that replaces the whole text
-  (`revert_by_replace`).
-- Since `3f4fcb9` and the item-4 fix, saving and autosave write on the main thread,
-  through `write_file_safely` (a temp file and a rename).
+- **Undo** (`@edit_history`, one composed `ChangeSet` per step) lives in memory only.
+  It's gone after a restart, and after a reload from disk that replaces the whole
+  text (`revert_by_replace`).
+- Every edit is a `ChangeSet` (`doc/done/changesets.md`): it stores the text it
+  deletes, so `invert` needs no document, and `to_a` / `from_a` give a form that can
+  be saved. An undo step is one changeset, so it's one record in the log.
+- Saving and autosave write on the main thread, through `write_file_safely` (a temp
+  file and a rename).
 
 ## Goal
 
@@ -26,18 +29,6 @@ used for:
 
 Its size is capped per file, and the oldest history is dropped first, so it never has
 to be emptied or compacted.
-
-## Depends on changesets
-
-Do this after steps 1-4 of `doc/delta_syntax_plan.md`:
-- **Undo needs reversible records.** A changeset stores the text it deleted, so
-  `invert` needs no document. Today a delete's text is filled into the delta after
-  it runs.
-- **One record per undo step.** `compose` makes an undo group one changeset, which is
-  one record in the log.
-- **One file format.** A log built on deltas would change format again with
-  changesets.
-- **The outside change** is a changeset made from a diff (base copy → disk).
 
 ## Layout
 
@@ -150,19 +141,16 @@ records as a follow-up.
 
 ## Order
 
-1. Done: a small fix for review item 4 (autosave writes on the main thread and stores
-   the edit time of the text written).
-2. Changesets, steps 1-4 of `doc/delta_syntax_plan.md`.
-3. The log format, reader and writer (records, CRC, anchor, base copy) as a plain
+1. The log format, reader and writer (records, CRC, anchor, base copy) as a plain
    class with its own tests, not wired into the editor.
-4. Crash recovery from the log. Then remove the `_vma_autosave` sidecar and its
+2. Crash recovery from the log. Then remove the `_vma_autosave` sidecar and its
    prompt (`check_autosave_load`); still read an existing old sidecar once, for
    users who upgrade with one on disk.
-5. Undo and redo after a restart.
-6. Outside changes as an `:external` undo step; the check before saving (review
+3. Undo and redo after a restart.
+4. Outside changes as an `:external` undo step; the check before saving (review
    item 3) uses the anchor.
-7. Limits and cleanup of the history dir.
-8. Encrypted buffers.
+5. Limits and cleanup of the history dir.
+6. Encrypted buffers.
 
 ## Open questions
 

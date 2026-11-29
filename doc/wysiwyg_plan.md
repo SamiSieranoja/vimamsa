@@ -10,17 +10,17 @@ moves onto it.
 First prototype: **bold, italic and font size**. It renders with the existing
 GtkSourceView (a `GtkTextView`), with no HTML or WebKit.
 
-## Today (checked 2026-11-21)
+## Today (checked 2026-11-29)
 
 - Hyperplaintext styles are visible marker characters in the text: `⦁bold⦁`,
   `╱italic╱`, `❙title❙`, `⟦link⟧`, and `◼` for headings. `apply_style_markers`
   (`buffer.rb`) inserts them. `lang/hyperplaintext.lang` colors them. Visual
   `, t b`, `, t i` and `, t c` and `C , t 1`… are bound to `style.*`.
-- `Buffer < String` holds the text. Every change is a delta
-  `[pos, INSERT|DELETE, len, text]`, applied by `Buffer#run_delta` (`buffer.rb:841`).
-  `run_delta` already updates position-based data on each change
-  (`update_highlights`, `update_line_ends`). `GtkView#handle_deltas`
-  (`gui_sourceview.rb:749`) applies the same deltas to the GTK buffer.
+- `Buffer < String` holds the text. Every change is a `ChangeSet`
+  (`doc/done/changesets.md`), applied by `Buffer#apply_changeset`, which maps the
+  positions kept in the buffer (`map_positions`) and updates the line ends and
+  highlights. `GtkView#handle_deltas` applies the same changesets to the GTK buffer,
+  each in one user action.
 - **There's a precedent for buffer text that differs from the file:** closed folds
   (`fold.rb`) are taken out of the buffer string, and `content_for_disk` puts them
   back on save and autosave.
@@ -78,16 +78,34 @@ tags move with the text.
 ### 3. Keeping things in sync
 
 - **The Ruby spans are the source of truth. The GTK tags only mirror them.**
-- `run_delta` calls `rich.on_insert` / `rich.on_delete`, next to `update_highlights`.
-- `handle_deltas` applies the tags after each insert: `apply_tag` over the inserted
-  range, for the attributes `rich.attrs_at` gives. A plain GTK insert has no tags, so
-  the result is deterministic. A delete needs no tag work.
-- Changes are changesets (`doc/delta_syntax_plan.md`). Formatting changes are
-  `retain` operations with attributes (`retain(5, bold: true)`), and inserted text can
-  carry its attributes. Undo, redo, position mapping and the GTK update then use the
-  same path as text changes. `RichText` updates its runs through the changeset's
-  `map_pos` and attributes, instead of separate `on_insert` / `on_delete` hooks, once
-  step 3 of that plan exists.
+- `apply_changeset` updates `RichText` from the changeset, next to `map_positions`:
+  the runs move with `map_pos`, and the attributes on its operations (below) are
+  applied. No separate `on_insert` / `on_delete` hooks are needed.
+- `handle_deltas` applies the tags after each insert of `each_edit`: `apply_tag` over
+  the inserted range, for the attributes `rich.attrs_at` gives. A plain GTK insert has
+  no tags, so the result is deterministic. A delete needs no tag work.
+
+#### Attributes on changeset operations
+
+Formatting changes are changesets too, so undo, redo, composing and the GTK update
+take the same path as text changes. The operations get optional attributes
+(`[op, value, attrs]` in `ChangeSet`, Quill's Delta format):
+
+```
+retain(6)  retain(5, bold: true)    # make "world" bold
+insert("new", italic: true)         # insert italic text
+retain(3, bold: nil)                # remove bold
+```
+
+- **Invert:** a delete stores the attributes of the text it removed, and a retain
+  with attributes stores the attributes it replaced, so `invert` needs no document.
+  They're read on apply, as a delete's text is today.
+- **Compose:** attributes of the second changeset win over the first's; a retain
+  with attributes over an insert gives the insert those attributes.
+- **Merging neighbors** only joins operations with equal attributes.
+- `map_pos` and `each_edit` ignore attributes; `each_edit` gains them as a fourth
+  value for the GTK tags.
+- `to_a` / `from_a` carry them, for the change log (`doc/history_log_plan.md`).
 - A test compares the GTK tag ranges with the `RichText` runs after random edits, in
   the style of `test_random_edit`.
 
@@ -106,7 +124,7 @@ tags move with the text.
   typing style. Later, internal registers keep the spans, and the system clipboard
   gets plain text.
 - **Vim operators** work on the visible text. `d`, `c` and `x` drop the spans of what
-  they delete, through `on_delete`. Nothing needs to know about formatting.
+  they delete, through the changeset. Nothing needs to know about formatting.
 
 ### 5. Rendering (GtkTextView)
 
@@ -218,10 +236,10 @@ Out, for later:
 1. `RichText` (arrays) and its unit tests. No GUI yet.
 2. The hpt serializer (bold, italic, size), round-trip tests, and the choice of the
    size marker.
-3. Hook it into `run_delta`, `handle_deltas`, load and `content_for_disk`. Add the GTK
-   tags and the sync test.
-4. Attributes on changeset operations (step 6 of `doc/delta_syntax_plan.md`), undo
-   and redo of formatting, and the typing rules.
+3. Hook it into `apply_changeset`, `handle_deltas`, load and `content_for_disk`. Add
+   the GTK tags and the sync test.
+4. Attributes on changeset operations (above), with property tests (invert and
+   compose with attributes), undo and redo of formatting, and the typing rules.
 5. Actions and keys, the typing style in the status area, and `rich.markup.show`.
 6. Try it on real notes. Decide the Insert-mode keys, and whether the array storage is
    fast enough.
