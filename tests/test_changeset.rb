@@ -200,4 +200,45 @@ class TestChangeSet < VmaTest
       assert_eq out.size, cs.map_pos(doc.size), "end of the document: #{ctx}"
     end
   end
+  def test_compose_examples
+    a = ChangeSet.insert(2, "XY")
+    b = ChangeSet.new.retain(3).delete("Yc").insert("Q")
+    assert_eq ChangeSet.new.retain(2).delete("c").insert("XQ"), a.compose(b)
+    # typing: one insert that grows
+    typed = ChangeSet.compose_all(["a", "b", "c"].each_with_index.map { |ch, i| ChangeSet.insert(5 + i, ch) })
+    assert_eq ChangeSet.insert(5, "abc"), typed
+    # an insert deleted again is nothing
+    assert ChangeSet.insert(1, "xy").compose(ChangeSet.delete(1, "xy")).empty?
+    # a trailing retain doesn't count for ==
+    assert_eq ChangeSet.insert(1, "x"), ChangeSet.insert(1, "x").retain(5)
+    assert_eq ChangeSet.new, ChangeSet.compose_all([])
+  end
+
+  # Random changesets made one after another
+  def test_random_compose
+    rng = Random.new(3)
+    300.times do
+      doc = rand_doc(rng)
+      list = []
+      cur = doc
+      rng.rand(1..6).times do
+        cs = rand_changeset(rng, cur, known: rng.rand < 0.7)
+        nxt = cs.apply(cur)
+        list << cs
+        cur = nxt
+      end
+      ctx = "doc=#{doc.inspect} list=#{list.inspect}"
+      both = list[0].compose(list[1] || ChangeSet.new)
+      assert_eq (list[1] || ChangeSet.new).apply(list[0].apply(doc)), both.apply(doc), ctx
+      all = ChangeSet.compose_all(list)
+      assert_eq cur, all.apply(doc), ctx
+      # undo of the composed change gives the start text
+      assert_eq doc, all.invert.apply(cur), ctx
+      # compose is associative
+      if list.size >= 3
+        x, y, z = list
+        assert_eq x.compose(y).compose(z).apply(doc), x.compose(y.compose(z)).apply(doc), ctx
+      end
+    end
+  end
 end

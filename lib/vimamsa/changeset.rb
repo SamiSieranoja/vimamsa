@@ -18,22 +18,20 @@ module Vimamsa
   # :insert. Neighbors of the same kind are merged, and at one position deletes
   # come before inserts, so equal changes have equal operations (==).
   #
-  # Not used by the editor yet.
+  # Every edit of a Buffer is a ChangeSet (Buffer#add_change, #apply_changeset).
   class ChangeSet
     OPS = [:retain, :delete, :insert].freeze
 
-    def self.insert(pos, text)
-      new.retain(pos).insert(text)
+    # One edit at pos: delete (the deleted text, or its length when the text
+    # isn't known yet) and then insert. The usual case; a changeset with
+    # several edits is built with retain / delete / insert.
+    def self.edit(pos, delete: "", insert: "")
+      new.retain(pos).delete(delete).insert(insert)
     end
 
-    # text_or_len: the deleted text, or its length when the text isn't known yet
-    def self.delete(pos, text_or_len)
-      new.retain(pos).delete(text_or_len)
-    end
-
-    def self.replace(pos, old, new_text)
-      new.retain(pos).delete(old).insert(new_text)
-    end
+    def self.insert(pos, text) = edit(pos, insert: text)
+    def self.delete(pos, text_or_len) = edit(pos, delete: text_or_len)
+    def self.replace(pos, old, new_text) = edit(pos, delete: old, insert: new_text)
 
     # From #to_a
     def self.from_a(arr)
@@ -166,6 +164,71 @@ module Vimamsa
       n + (p - o)
     end
 
+    # Two changes made one after another, as one change.
+    #   self   turns text A into text B
+    #   other  a ChangeSet that turns B into C (made after self was applied)
+    # Returns a ChangeSet that turns A directly into C. Text self inserts and
+    # other deletes cancels out. Deletes keep their text where both had it.
+    #
+    # Used for undo: every edit is applied as its own changeset, and when an
+    # undo group closes, Buffer#new_undo_group composes the group's changesets
+    # (through compose_all) into the one changeset that undo inverts. Typing
+    # "a" then "b" at 5:
+    #   ChangeSet.insert(5, "a").compose(ChangeSet.insert(6, "b"))
+    #   # => insert(5, "ab")
+    def compose(other)
+      out = ChangeSet.new
+      a = @ops.map(&:dup)
+      b = other.ops.map(&:dup)
+      ia = 0
+      ib = 0
+      loop do
+        opa = a[ia]
+        opb = b[ib]
+        if opa && opa[0] == :delete
+          # removed before other sees the text
+          out.delete(opa[1])
+          ia += 1
+        elsif opb && opb[0] == :insert
+          out.insert(opb[1])
+          ib += 1
+        elsif opa.nil? && opb.nil?
+          break
+        else
+          # Both read the same text: what this one keeps or inserts, and what
+          # other keeps or deletes of it. A missing op is the implicit retain.
+          ka = opa ? len_of(opa[1]) : nil
+          kb = opb ? len_of(opb[1]) : nil
+          k = [ka, kb].compact.min
+          a_ins = opa && opa[0] == :insert
+          b_del = opb && opb[0] == :delete
+          if a_ins && b_del
+            # inserted by this one, deleted by other: nothing
+          elsif a_ins
+            out.insert(opa[1][0, k])
+          elsif b_del
+            out.delete(opb[1].is_a?(Integer) ? k : opb[1][0, k])
+          else
+            out.retain(k)
+          end
+          ia += 1 if opa && consume(opa, k)
+          ib += 1 if opb && consume(opb, k)
+        end
+      end
+      out.strip_trailing_retain
+    end
+
+    # Compose a list of changesets made one after another into one. Pairwise,
+    # as a balanced tree, so k small changes cost O(k log k), not O(k^2).
+    def self.compose_all(list)
+      return ChangeSet.new if list.empty?
+      list = list.dup
+      while list.size > 1
+        list = list.each_slice(2).map { |x, y| y ? x.compose(y) : x }
+      end
+      list[0]
+    end
+
     # The undo of this change: inserts become deletes and deletes inserts.
     # Needs the deleted texts (complete?; apply fills them in).
     def invert
@@ -219,13 +282,15 @@ module Vimamsa
       @ops.map(&:dup)
     end
 
+    # Equal when they make the same change: a trailing retain is implicit, so
+    # it doesn't count
     def ==(other)
-      other.is_a?(ChangeSet) && other.ops == @ops
+      other.is_a?(ChangeSet) && other.significant_ops == significant_ops
     end
     alias eql? ==
 
     def hash
-      @ops.hash
+      significant_ops.hash
     end
 
     def inspect
@@ -237,6 +302,28 @@ module Vimamsa
 
     def ops
       @ops
+    end
+
+    def significant_ops
+      @ops[-1] && @ops[-1][0] == :retain ? @ops[0...-1] : @ops
+    end
+
+    def strip_trailing_retain
+      @ops.pop while @ops[-1] && @ops[-1][0] == :retain
+      self
+    end
+
+    # Take k characters off the front of op (an [op, value] pair, changed in
+    # place); true when nothing is left of it
+    def consume(op, k)
+      v = op[1]
+      if v.is_a?(Integer)
+        op[1] = v - k
+        return op[1] == 0
+      end
+      return true if k >= v.size
+      op[1] = v[k..]
+      false
     end
 
     private

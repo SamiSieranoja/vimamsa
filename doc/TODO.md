@@ -412,9 +412,10 @@ Replace the `[pos, op, len, text]` delta arrays with OT-style changesets (`retai
 `delete` / `insert`, with optional attributes), as in CodeMirror and Quill. They give
 one `map_pos` for every position-based structure, composed undo groups, formatting
 changes for WYSIWYG, and later `transform` for multiple cursors. Decided 2026-11-21.
-Plan: `doc/delta_syntax_plan.md`. Steps 1-3 are done (the `ChangeSet` class; the
-buffer, GTK view and undo work on changesets; positions mapped with `map_pos`; see DONE).
-Next: step 4, `compose`.
+Plan: `doc/delta_syntax_plan.md`. Steps 1-4 are done (the `ChangeSet` class; the
+buffer, GTK view and undo work on changesets; positions mapped with `map_pos`; undo
+steps composed into one changeset; see DONE). Next: step 5, the call sites build
+changesets and the delta adapter goes.
 
 ### Change log per file: undo across restarts, crash recovery
 
@@ -490,6 +491,12 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Changesets, step 4: `compose`; one changeset per undo step** (2026-11-29,
+  uncommitted): `ChangeSet#compose` / `compose_all`; an undo group is one composed
+  changeset. `replace_range`, `replace_with_char` and whole-buffer search and replace are
+  one change each; search and replace no longer replaces the buffer (`set_content`), so it
+  can be undone and marks stay. Tests in `tests/test_changeset.rb` and
+  `tests/test_buffer_changeset.rb`.
 - **Changesets, step 3: positions mapped with `map_pos`** (2026-11-29, `3060ae7`):
   `ChangeSet#map_pos(p, assoc:)`; marks, bookmarks, edit positions, fold anchors and the
   cursor are mapped once per changeset (`Buffer#map_positions`), replacing `update_index`

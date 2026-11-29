@@ -133,4 +133,32 @@ class TestBufferChangeset < VmaTest
     assert_eq "1", buf[buf.pos]
     assert_gtk_sync
   end
+  # Search and replace over the whole buffer is one change: one undo step,
+  # and marks and the cursor stay on their text
+  def test_replace_all_is_one_change
+    text = "foo bar foo\nbaz foo\n"
+    setup_text(text)
+    buf.marks["a"] = text.index("baz")
+    buf.set_pos(text.index("bar"))
+    buf.new_undo_group
+    buf_replace("foo", "quux")
+    drain_idle
+    assert_buf text.gsub("foo", "quux")
+    assert_gtk_sync
+    assert_eq "baz", buf[buf.marks["a"], 3]
+    assert_eq "bar", buf[buf.pos, 3]
+    buf.undo
+    drain_idle
+    assert_buf text
+    assert_gtk_sync
+  end
+
+  def test_replace_all_changeset_matches_gsub
+    ["", "a", "aaa", "abcabc", "xäx\näx"].each do |s|
+      [["a", "b"], ["ab", ""], ["x", "\\0\\0"], ["ä", "Ö"], ["nope", "q"]].each do |from, to|
+        cs = replace_all_changeset(s, from, to)
+        assert_eq s.gsub(from, to), cs.apply(s), "#{s.inspect} #{from.inspect} -> #{to.inspect}"
+      end
+    end
+  end
 end

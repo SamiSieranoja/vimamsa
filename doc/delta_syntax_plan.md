@@ -294,8 +294,14 @@ kind.
    cursor follows an insert just before it (it didn't for an insert at cursor − 1).
    Kept specialized: line ends (the treap, tested against the text) and highlights,
    which are columns per line until the next parse, not buffer positions.
-4. `compose`: undo groups become one changeset. `replace_range`, the case transforms
-   and `:s` become one changeset each.
+4. Done (2026-11-29): `compose` and `ChangeSet.compose_all` (pairwise, so a group of k
+   edits costs O(k log k)). An undo group is composed into one changeset when it closes
+   (`new_undo_group`); edits that cancel out leave no undo step. Undo and redo put the
+   cursor at the first place the step changed (it was the first, resp. last, edit
+   made). One changeset each: `replace_range` (so the case transforms, `ctrl-a` and the
+   grep apply), `replace_with_char`, and search and replace over the whole buffer
+   (`buf_replace`), which used `set_content` and so lost undo and marks. There is no
+   `:s` command yet.
 5. Convert the 18 call sites to the constructors. Remove the adapter, the `INSERT` /
    `DELETE` constants and the experimental btree `Delta` class.
 6. Attributes on operations, for `doc/wysiwyg_plan.md` (replaces its FORMAT delta).

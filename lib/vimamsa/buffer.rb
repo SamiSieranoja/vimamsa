@@ -733,8 +733,8 @@ class Buffer < String
     @larger_cpos = 0 # Store @cpos when move up/down to shorter line than @cpos
     @call_func = nil
     @deltas = []
-    @edit_history = []   # Array of groups: [[delta, ...], ...]
-    @current_group = []  # In-progress undo group
+    @edit_history = []   # Undo steps, one ChangeSet each
+    @current_group = []  # Changesets of the undo step in progress
     @last_delta_time = nil
     @macro_group_active = false
     @redo_stack = []
@@ -911,30 +911,34 @@ class Buffer < String
 
   # Flush @current_group into @edit_history and start a new group.
   # Called on mode changes, macro boundaries, and time threshold.
+  # The group's changesets are composed into one, the undo step. Edits that
+  # cancel out (typed and deleted again) leave no step.
   def new_undo_group
     if @current_group.any?
-      @edit_history << @current_group
+      cs = ChangeSet.compose_all(@current_group)
+      @edit_history << cs unless cs.empty?
       @current_group = []
     end
   end
 
-  # An undo group is a list of changesets, in the order they were applied
+  # Each undo step is one changeset (new_undo_group). The cursor goes to the
+  # first place it changed.
   def undo()
     new_undo_group  # flush any in-progress group first
     return if @edit_history.empty?
-    group = @edit_history.pop
-    @redo_stack << group
-    group.reverse_each { |cs| apply_changeset(cs.invert) }
-    set_pos(group.first.first_pos || 0)
+    cs = @edit_history.pop
+    @redo_stack << cs
+    apply_changeset(cs.invert)
+    set_pos(cs.first_pos || 0)
     calculate_line_and_column_pos
   end
 
   def redo()
     return if @redo_stack.empty?
-    group = @redo_stack.pop
-    group.each { |cs| apply_changeset(cs) }
-    @edit_history << group
-    set_pos(group.last.first_pos || 0)
+    cs = @redo_stack.pop
+    apply_changeset(cs)
+    @edit_history << cs
+    set_pos(cs.first_pos || 0)
     calculate_line_and_column_pos
   end
 
@@ -1525,11 +1529,7 @@ class Buffer < String
   def replace_with_char(char)
     debug "self_pos:'#{self[@pos]}'"
     return if self[@pos] == "\n"
-    d1 = [@pos, DELETE, 1]
-    d2 = [@pos, INSERT, 1, char]
-    add_delta(d1, true)
-    add_delta(d2, true)
-    debug "DELTAS:#{self.deltas.inspect} "
+    add_change(ChangeSet.replace(@pos, self[@pos], char))
   end
 
   def insert_txt_at(c, pos)

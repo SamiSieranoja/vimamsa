@@ -269,11 +269,14 @@ class Buffer < String
     set_pos(endpos)
   end
 
+  # Replace the text in range with text, as one change
   def replace_range(range, text)
-    # add_delta restores the final "\n" of the buffer if the range deleted it
+    # add_change restores the final "\n" of the buffer if the range deleted it
     text = text.delete_suffix("\n") if range.last >= self.size - 1
-    delete_range(range.first, range.last, register: false)
-    insert_txt_at(text, range.begin)
+    old = self[range.first..range.last]
+    return if old.nil?
+    add_change(ChangeSet.replace(range.first, old, text.to_s.dup.force_encoding("UTF-8")))
+    calculate_line_and_column_pos
   end
 
   def delete2(range_id, mark = nil)

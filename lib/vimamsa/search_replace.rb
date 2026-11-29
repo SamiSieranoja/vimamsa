@@ -199,6 +199,24 @@ def invoke_replace()
   start_minibuffer_cmd("", "", :buf_replace_string)
 end
 
+# A changeset that replaces every occurrence of the literal string search_str
+# in str, as str.gsub(search_str, replace_str) does (\0 in replace_str is the
+# match). Empty when nothing matches.
+def replace_all_changeset(str, search_str, replace_str)
+  cs = ChangeSet.new
+  return cs if search_str.to_s.empty?
+  pos = 0
+  while (i = str.index(search_str, pos))
+    m = str[i, search_str.size]
+    rep = m.sub(search_str, replace_str)
+    cs.retain(i - pos)
+    cs.delete(m).insert(rep) if rep != m
+    cs.retain(m.size) if rep == m
+    pos = i + m.size
+  end
+  cs
+end
+
 def buf_replace(search_str, replace_str)
   if vma.buf.visual_mode?
     r = vma.buf.get_visual_mode_range
@@ -207,14 +225,17 @@ def buf_replace(search_str, replace_str)
     vma.buf.replace_range(r, txt)
     vma.buf.end_visual_mode
   else
-    repbuf = vma.buf.to_s.clone
-    repbuf.gsub!(search_str, replace_str)
-    tmppos = vma.buf.pos
-    if repbuf == vma.buf.to_s.clone
+    b = vma.buf
+    cs = replace_all_changeset(b.to_s, search_str, replace_str)
+    if cs.empty?
       message("NO CHANGE. Replacing #{search_str} with #{replace_str}.")
     else
-      vma.buf.set_content(repbuf)
-      vma.buf.set_pos(tmppos)
+      # One change: one undo step, and marks and the cursor stay on their text
+      newpos = cs.map_pos(b.pos)
+      b.new_undo_group
+      b.add_change(cs)
+      b.new_undo_group
+      b.set_pos([newpos, b.size - 1].min)
       message("Replacing #{search_str} with #{replace_str}.")
     end
   end
