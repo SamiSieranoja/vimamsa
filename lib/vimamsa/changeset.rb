@@ -1,0 +1,251 @@
+module Vimamsa
+
+  # One change to a whole document, as a walk from its start (see
+  # doc/delta_syntax_plan.md, "Changesets"):
+  #   retain(n)     keep the next n characters
+  #   delete(text)  remove the next characters, which are `text`
+  #   delete(n)     remove the next n characters (the text is read on apply)
+  #   insert(text)  add text here
+  # The rest of the document after the last operation is kept (the trailing
+  # retain is implicit), so a changeset doesn't depend on the document length.
+  #
+  #   cs = ChangeSet.new.retain(6).delete("world").insert("there!")
+  #   cs.apply("hello world")         # => "hello there!"
+  #   cs.invert.apply("hello there!") # => "hello world"
+  #
+  # Positions and lengths count characters, as String#[] does.
+  #
+  # Stored as a flat array of [op, value] pairs, op :retain / :delete /
+  # :insert. Neighbors of the same kind are merged, and at one position deletes
+  # come before inserts, so equal changes have equal operations (==).
+  #
+  # Step 1 of the plan: not used by the editor yet. Attributes (formatting),
+  # map_pos, compose and transform come in later steps.
+  class ChangeSet
+    OPS = [:retain, :delete, :insert].freeze
+    def self.insert(pos, text)
+      new.retain(pos).insert(text)
+    end
+
+    # text_or_len: the deleted text, or its length when the text isn't known yet
+    def self.delete(pos, text_or_len)
+      new.retain(pos).delete(text_or_len)
+    end
+
+    def self.replace(pos, old, new_text)
+      new.retain(pos).delete(old).insert(new_text)
+    end
+
+    # From #to_a
+    def self.from_a(arr)
+      cs = new
+      arr.each do |op, v|
+        op = op.to_sym
+        raise ArgumentError, "unknown operation #{op.inspect}" unless OPS.include?(op)
+        cs.send(op, v)
+      end
+      cs
+    end
+
+    def initialize
+      @ops = []
+    end
+
+    def retain(n)
+      check_len(n)
+      add(:retain, n) if n > 0
+      self
+    end
+
+    def delete(text_or_len)
+      if text_or_len.is_a?(Integer)
+        check_len(text_or_len)
+        return self if text_or_len == 0
+      else
+        text_or_len = text_or_len.to_s
+        return self if text_or_len.empty?
+      end
+      add(:delete, text_or_len)
+      self
+    end
+
+    def insert(text)
+      text = text.to_s
+      add(:insert, text) unless text.empty?
+      self
+    end
+
+    # Characters the changeset reads from the old document (retains + deletes).
+    # The document must be at least this long.
+    def old_len
+      @ops.sum { |op, v| op == :insert ? 0 : len_of(v) }
+    end
+
+    # How much longer the document gets (negative: shorter)
+    def len_change
+      @ops.sum { |op, v| op == :insert ? v.size : (op == :delete ? -len_of(v) : 0) }
+    end
+
+    def empty?
+      @ops.none? { |op, _v| op != :retain }
+    end
+
+    # True when every delete stores its text, so #invert works
+    def complete?
+      @ops.none? { |op, v| op == :delete && v.is_a?(Integer) }
+    end
+
+    # The changed text as a new String; doc is not changed
+    def apply(doc)
+      apply!(doc.dup)
+    end
+
+    # Change doc in place and return it. Deletes given as a length get their text
+    # from doc. A delete whose text doesn't match doc, or a changeset longer than
+    # doc, raises ArgumentError and leaves doc unchanged.
+    def apply!(doc)
+      check_against(doc)
+      fill_deletes(doc)
+      each_edit { |pos, removed, inserted| doc[pos, removed.size] = inserted }
+      doc
+    end
+
+    # The undo of this change: inserts become deletes and deletes inserts.
+    # Needs the deleted texts (complete?; apply fills them in).
+    def invert
+      raise ArgumentError, "invert needs the deleted text (apply first)" unless complete?
+      inv = ChangeSet.new
+      @ops.each do |op, v|
+        case op
+        when :retain then inv.retain(v)
+        when :delete then inv.insert(v)
+        when :insert then inv.delete(v)
+        end
+      end
+      inv
+    end
+
+    # The changes one at a time, front to back: yields (pos, removed, inserted)
+    # with pos in the document as it is after the edits before it, so applying
+    # them in order with doc[pos, removed.size] = inserted gives #apply.
+    # removed is the deleted text, or its length when not known yet; a pure
+    # insert has removed "", a pure delete has inserted "".
+    def each_edit
+      return enum_for(:each_edit) unless block_given?
+      pos = 0
+      removed = nil
+      inserted = nil
+      flush = lambda do
+        next if removed.nil? && inserted.nil?
+        r = removed || ""
+        i = inserted || ""
+        yield pos, r, i
+        pos += i.size
+        removed = inserted = nil
+      end
+      @ops.each do |op, v|
+        case op
+        when :retain
+          flush.call
+          pos += v
+        when :delete
+          # a delete with its text next to one with only a length
+          removed = removed.nil? ? v : join_deleted(removed, v)
+        when :insert
+          inserted = inserted.nil? ? v : inserted + v
+        end
+      end
+      flush.call
+      self
+    end
+
+    def to_a
+      @ops.map(&:dup)
+    end
+
+    def ==(other)
+      other.is_a?(ChangeSet) && other.ops == @ops
+    end
+    alias eql? ==
+
+    def hash
+      @ops.hash
+    end
+
+    def inspect
+      "#<ChangeSet " + @ops.map { |op, v| "#{op}(#{v.inspect})" }.join(" ") + ">"
+    end
+    alias to_s inspect
+
+    protected
+
+    def ops
+      @ops
+    end
+
+    private
+
+    def join_deleted(a, b)
+      a.is_a?(String) && b.is_a?(String) ? a + b : len_of(a) + len_of(b)
+    end
+
+    def len_of(v)
+      v.is_a?(Integer) ? v : v.size
+    end
+
+    def check_len(n)
+      raise ArgumentError, "length must be an Integer >= 0, got #{n.inspect}" unless n.is_a?(Integer) && n >= 0
+    end
+
+    def add(op, v)
+      last = @ops[-1]
+      if op == :delete && last && last[0] == :insert
+        # A delete right after an insert is the same change as the delete
+        # first: keep one order, deletes before inserts
+        ins = @ops.pop
+        add(:delete, v)
+        @ops << ins
+        return
+      end
+      if last && last[0] == op && mergeable?(last[1], v)
+        last[1] += v
+      else
+        @ops << [op, v]
+      end
+    end
+
+    # Two deletes merge only if both have their text or both only a length
+    def mergeable?(a, b)
+      a.is_a?(Integer) == b.is_a?(Integer)
+    end
+
+    def check_against(doc)
+      raise ArgumentError, "changeset reads #{old_len} characters, the document has #{doc.size}" if old_len > doc.size
+      pos = 0
+      @ops.each do |op, v|
+        next if op == :insert
+        n = len_of(v)
+        if op == :delete && !v.is_a?(Integer) && doc[pos, n] != v
+          raise ArgumentError, "delete at #{pos} expected #{v.inspect}, the document has #{doc[pos, n].inspect}"
+        end
+        pos += n
+      end
+    end
+
+    # Replace length-only deletes with the text they remove from doc (doc is the
+    # old document), then merge neighbors that couldn't merge before
+    def fill_deletes(doc)
+      return if complete?
+      pos = 0
+      @ops.each do |o|
+        op, v = o
+        next if op == :insert
+        o[1] = doc[pos, v] if op == :delete && v.is_a?(Integer)
+        pos += len_of(v)
+      end
+      old = @ops
+      @ops = []
+      old.each { |op, v| add(op, v) }
+    end
+  end
+end

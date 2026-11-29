@@ -412,7 +412,8 @@ Replace the `[pos, op, len, text]` delta arrays with OT-style changesets (`retai
 `delete` / `insert`, with optional attributes), as in CodeMirror and Quill. They give
 one `map_pos` for every position-based structure, composed undo groups, formatting
 changes for WYSIWYG, and later `transform` for multiple cursors. Decided 2026-11-21.
-Plan: `doc/delta_syntax_plan.md`.
+Plan: `doc/delta_syntax_plan.md`. Step 1 is done (the `ChangeSet` class, not used by
+the editor yet; see DONE). Next: step 2, the buffer applies changesets.
 
 ### Change log per file: undo across restarts, crash recovery
 
@@ -488,6 +489,12 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Changesets, step 1: the `ChangeSet` class** (2026-11-29, uncommitted):
+  `lib/vimamsa/changeset.rb` with `retain` / `delete` / `insert`, the `insert` / `delete`
+  / `replace` constructors, `apply` / `apply!` on a String, `invert`, `each_edit` and
+  `to_a` / `from_a`. A delete given as a length gets its text on apply; a delete whose
+  text doesn't match the document is refused. Not used by the editor yet. Property tests
+  with random documents in `tests/test_changeset.rb`.
 - **Autosave can't skip an edit** (2026-11-29, `76fff73`): the timer thread only
   wakes up; the check and the write run on the main loop, through `write_file_safely`
   (a failed write keeps the previous snapshot). `@last_autosave` is the edit time of

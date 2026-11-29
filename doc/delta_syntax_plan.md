@@ -274,8 +274,10 @@ kind.
 
 ## Order
 
-1. `ChangeSet` with the constructors, `apply` to a plain string, `invert`, `each_edit`,
-   and the property tests. No editor integration yet.
+1. Done (2026-11-29): `ChangeSet` with the constructors, `apply` to a plain string,
+   `invert`, `each_edit`, and the property tests. No editor integration yet.
+   (`lib/vimamsa/changeset.rb`, `tests/test_changeset.rb`; `to_a` / `from_a` added for
+   the change log of `doc/history_log_plan.md`.)
 2. The buffer applies changesets: `run_delta` → `apply_changeset`, with `add_delta` as an
    adapter. GTK uses `each_edit`. Undo groups hold changesets (append for now). LSP is
    sent one change per `each_edit`.
