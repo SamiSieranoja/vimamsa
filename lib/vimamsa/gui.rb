@@ -1,5 +1,54 @@
 
 module Vimamsa
+class EditorToolHandle
+  attr_reader :id, :widget, :key_target
+
+  def initialize(gui, id, widget, focus:, key_target:)
+    @gui = gui
+    @id = id.to_s
+    @widget = widget
+    @focus = focus
+    @key_target = key_target || widget
+    @active = true
+    @close_callbacks = []
+  end
+
+  def active?
+    @active
+  end
+
+  def focus
+    @focus&.grab_focus
+  end
+
+  def handle_key_event(keyval, keystr, event_type)
+    return false unless @active && @key_target.respond_to?(:handle_key)
+    return false if event_type != :key_press
+    @key_target.handle_key(gui_key_name(keyval, keystr))
+  end
+
+  def close(reason: :user)
+    @gui.close_editor_tool(@id, reason: reason)
+  end
+
+  def on_close(&block)
+    @close_callbacks << block if block
+    self
+  end
+
+  def finish(reason)
+    return unless @active
+    @active = false
+    @close_callbacks.each do |callback|
+      begin
+        callback.call(reason)
+      rescue StandardError => e
+        warn "Editor tool #{@id} close callback failed: #{e.message}"
+      end
+    end
+  end
+end
+
 $idle_scroll_to_mark = false
 
 $removed_controllers = []
@@ -393,6 +442,54 @@ class VMAgui
     @minibuf_vpane.set_start_child(w)
   end
 
+  # Temporarily replace the active buffer viewport with a module-owned GTK
+  # widget. Panels and another editor column remain visible. The original
+  # scrolled editor widget is retained and reattached on close.
+  def show_editor_tool(id, widget, focus: nil, key_target: nil)
+    id = id.to_s
+    if @editor_tool
+      if @editor_tool.id == id
+        @editor_tool.focus
+        return @editor_tool
+      end
+      return nil
+    end
+
+    win = @windows[@active_column]
+    return nil unless win
+    @editor_tool_host = win[:overlay]
+    @editor_tool_editor_widget = @editor_tool_host.child
+    @editor_tool_host.set_child(nil)
+    @editor_tool_host.set_child(widget)
+    @editor_tool = EditorToolHandle.new(self, id, widget,
+                                        focus: focus, key_target: key_target)
+    run_as_idle(proc { @editor_tool&.focus })
+    @editor_tool
+  end
+
+  def close_editor_tool(id = nil, reason: :user)
+    handle = @editor_tool
+    return false unless handle
+    return false if id && handle.id != id.to_s
+
+    @editor_tool_host.set_child(nil)
+    @editor_tool_host.set_child(@editor_tool_editor_widget) if @editor_tool_editor_widget
+    @editor_tool = nil
+    @editor_tool_host = nil
+    @editor_tool_editor_widget = nil
+    handle.finish(reason)
+    run_as_idle(proc { buf&.view&.grab_focus })
+    true
+  end
+
+  def editor_tool
+    @editor_tool
+  end
+
+  def editor_tool_active?(id = nil)
+    !!(@editor_tool && (id.nil? || @editor_tool.id == id.to_s))
+  end
+
   def init_minibuffer
     @minibuf_messages = []
     @minibuf_expanded = false
@@ -558,6 +655,11 @@ class VMAgui
         DemoPlayer.input_blocked
         next true
       end
+      if @editor_tool
+        uki = Gdk::Keyval.to_unicode(keyval)
+        keystr = uki.zero? ? "" : uki.chr("UTF-8")
+        next @editor_tool.handle_key_event(keyval, keystr, :key_press)
+      end
       name = Gdk::Keyval.to_name(keyval)
       uki = Gdk::Keyval.to_unicode(keyval)
       keystr = uki.chr("UTF-8")
@@ -579,6 +681,11 @@ class VMAgui
       next false if @entry_has_focus
       next false if @kbd_passthrough
       next true if DemoPlayer.blocks_input?
+      if @editor_tool
+        uki = Gdk::Keyval.to_unicode(keyval)
+        keystr = uki.zero? ? "" : uki.chr("UTF-8")
+        next @editor_tool.handle_key_event(keyval, keystr, :key_release)
+      end
       name = Gdk::Keyval.to_name(keyval)
       uki = Gdk::Keyval.to_unicode(keyval)
       keystr = uki.chr("UTF-8")

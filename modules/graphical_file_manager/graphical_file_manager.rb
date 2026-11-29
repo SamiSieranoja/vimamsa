@@ -1,0 +1,694 @@
+require "fileutils"
+require "open3"
+require "set"
+
+module Vimamsa
+module GraphicalFileManager
+  PREVIEW_MAX_BYTES = 64 * 1024
+  PREVIEW_MAX_LINES = 200
+
+  Entry = Struct.new(:path, :name, :kind, :size, :mtime, :git_status,
+                     :hidden, :symlink, keyword_init: true)
+
+  class DirectoryModel
+    def entries(directory, show_hidden: false)
+      dir = File.expand_path(directory)
+      tracked = git_tracked_names(dir)
+      list = Dir.children(dir).filter_map do |name|
+        next if !show_hidden && name.start_with?(".")
+        path = File.join(dir, name)
+        begin
+          stat = File.lstat(path)
+          kind = stat.directory? ? :directory : (stat.symlink? ? :symlink : :file)
+          Entry.new(path: path, name: name, kind: kind, size: stat.size,
+                    mtime: stat.mtime, git_status: git_status(name, tracked),
+                    hidden: name.start_with?("."), symlink: stat.symlink?)
+        rescue SystemCallError
+          nil
+        end
+      end
+      list.sort_by { |e| [e.kind == :directory ? 0 : 1, e.name.downcase, e.name] }
+    end
+
+    private
+
+    def git_tracked_names(dir)
+      out, _err, status = Open3.capture3("git", "-C", dir, "ls-files", "-z", "--", ".")
+      return nil unless status.success?
+      out.force_encoding("UTF-8").split("\0").map { |x| x.split("/", 2)[0] }.to_set
+    rescue SystemCallError
+      nil
+    end
+
+    def git_status(name, tracked)
+      return nil if tracked.nil?
+      tracked.include?(name) ? "tracked" : "untracked"
+    end
+  end
+
+  class Browser
+    COL_NAME = 0
+    COL_SIZE = 1
+    COL_MTIME = 2
+    COL_GIT = 3
+    COL_PATH = 4
+    COL_KIND = 5
+    EJ_CHARS = "ASDFJKLGHQWERUIOPTYZXCVBNM".chars.freeze
+
+    attr_reader :directory, :entries, :marked
+
+    def initialize(directory = nil)
+      @model = DirectoryModel.new
+      @directory = File.expand_path(directory || buflist.get_last_dir || Dir.pwd)
+      @entries = []
+      @marked = Set.new
+      @show_hidden = false
+      @sort = :name
+      @visual_anchor = nil
+      @visual_active = false
+      @cursor_index = 0
+      @cut_paths = []
+      @copied_paths = []
+      @pending_g = false
+      build_widget
+      load_directory(@directory)
+    end
+
+    def run
+      @tool_handle = vma.gui.show_editor_tool("graphical_file_manager", @root,
+                                              focus: @tree, key_target: self)
+      unless @tool_handle
+        message("Another editor tool is already open")
+        return nil
+      end
+      @tool_handle.on_close { GraphicalFileManager.browser_closed(self) }
+      self
+    end
+
+    def close
+      easy_jump_cancel
+      @tool_handle&.close(reason: :action)
+      @tool_handle = nil
+    end
+
+    def load_directory(path)
+      dir = File.expand_path(path)
+      @entries = @model.entries(dir, show_hidden: @show_hidden)
+      @directory = dir
+      @marked.clear
+      clear_visual
+      @path_label.text = dir
+      apply_filter
+      select_index(0)
+      update_status
+    rescue SystemCallError => e
+      message("Graphical file manager: #{e.message}")
+    end
+
+    def current_entry
+      @visible_entries&.[](current_index)
+    end
+
+    def target_entries
+      paths = if @marked.any?
+                @marked.to_a
+              elsif @visual_active && @visual_anchor
+                a, b = [@visual_anchor, current_index].minmax
+                @visible_entries[a..b].to_a.map(&:path)
+              else
+                [current_entry&.path].compact
+              end
+      paths.filter_map { |path| @entries.find { |e| e.path == path } }
+    end
+
+    private
+
+    def build_widget
+      @root = Gtk::Box.new(:vertical, 8)
+      @root.margin = 10
+
+      header = Gtk::Box.new(:horizontal, 8)
+      up = Gtk::Button.new(label: "Up")
+      up.signal_connect("clicked") { parent_directory }
+      @path_label = Gtk::Label.new
+      @path_label.xalign = 0
+      @path_label.hexpand = true
+      @search = Gtk::SearchEntry.new
+      @search.placeholder_text = "Filter files"
+      @search.signal_connect("search-changed") { apply_filter }
+      hidden = Gtk::CheckButton.new
+      hidden.label = "Hidden"
+      hidden.signal_connect("toggled") do
+        @show_hidden = hidden.active?
+        load_directory(@directory)
+      end
+      @preview_toggle = Gtk::ToggleButton.new
+      @preview_toggle.label = "Preview"
+      @preview_toggle.signal_connect("toggled") { toggle_preview(@preview_toggle.active?) }
+      help = Gtk::Button.new(label: "?")
+      help.signal_connect("clicked") { show_help }
+      header.append(up)
+      header.append(@path_label)
+      header.append(@search)
+      header.append(hidden)
+      header.append(@preview_toggle)
+      header.append(help)
+      @root.append(header)
+
+      body = Gtk::Box.new(:horizontal, 8)
+      body.vexpand = true
+      @root.append(body)
+
+      @store = Gtk::ListStore.new(String, String, String, String, String, String)
+      @tree = Gtk::TreeView.new(@store)
+      @tree.headers_visible = true
+      @tree.activate_on_single_click = false
+      add_column("Name", COL_NAME, true)
+      add_column("Size", COL_SIZE, false)
+      add_column("Modified", COL_MTIME, false)
+      add_column("Git", COL_GIT, false)
+      @tree.signal_connect("row-activated") { activate_current }
+      @tree.selection.signal_connect("changed") do
+        iter = @tree.selection.selected
+        @cursor_index = @store.get_path(iter).to_s.to_i if iter
+        update_preview if @preview_toggle.active?
+        update_status
+      end
+      list_scroll = Gtk::ScrolledWindow.new
+      list_scroll.hexpand = true
+      list_scroll.vexpand = true
+      list_scroll.set_child(@tree)
+      body.append(list_scroll)
+
+      @preview = Gtk::TextView.new
+      @preview.editable = false
+      @preview.cursor_visible = false
+      @preview.monospace = true
+      @preview.wrap_mode = :none
+      @preview_scroll = Gtk::ScrolledWindow.new
+      @preview_scroll.hexpand = true
+      @preview_scroll.vexpand = true
+      @preview_scroll.set_child(@preview)
+      @preview_scroll.visible = false
+      body.append(@preview_scroll)
+
+      @status = Gtk::Label.new
+      @status.xalign = 0
+      @root.append(@status)
+      guide = Gtk::Label.new("j/k move   enter open   s jump   v visual   m mark   a action   r rename   p preview   ? help   esc close")
+      guide.xalign = 0
+      guide.add_css_class("dim-label")
+      @root.append(guide)
+    end
+
+    def add_column(title, id, expand)
+      renderer = Gtk::CellRendererText.new
+      column = Gtk::TreeViewColumn.new(title, renderer, "text" => id)
+      column.expand = expand
+      @tree.append_column(column)
+    end
+
+    def handle_key(key)
+      return false if @search.has_focus?
+      if @easy_jump_targets
+        return easy_jump_input(key)
+      end
+      if @pending_g
+        @pending_g = false
+        return select_index(0) || true if key == "g"
+      end
+      case key
+      when "j", "down" then move(1)
+      when "k", "up" then move(-1)
+      when "g" then @pending_g = true
+      when "G" then select_index(@visible_entries.size - 1)
+      when "h", "left" then parent_directory
+      when "l", "right", "enter" then activate_current
+      when "s" then easy_jump_start
+      when "v" then toggle_visual
+      when "V" then select_all_visual
+      when "m" then toggle_mark
+      when "a" then show_actions
+      when "r" then rename_current
+      when "p" then @preview_toggle.active = !@preview_toggle.active?
+      when "o" then toggle_sort
+      when "/" then @search.grab_focus
+      when "?" then show_help
+      when "esc"
+        if @visual_active
+          index = current_index
+          clear_visual
+          rebuild_store
+          select_index(index)
+          update_status
+        else
+          close
+        end
+      else return false
+      end
+      true
+    end
+
+    def apply_filter
+      selected_path = current_entry&.path
+      q = @search.text.to_s.downcase
+      @visible_entries = @entries.select { |e| q.empty? || e.name.downcase.include?(q) }
+      @visible_entries = sort_entries(@visible_entries)
+      rebuild_store
+      idx = @visible_entries.index { |e| e.path == selected_path } || 0
+      select_index(idx)
+      update_status
+    end
+
+    def sort_entries(entries)
+      entries.sort_by do |e|
+        group = e.kind == :directory ? 0 : 1
+        value = @sort == :mtime ? -e.mtime.to_f : e.name.downcase
+        [group, value, e.name]
+      end
+    end
+
+    def rebuild_store
+      @store.clear
+      @visible_entries.each_with_index do |entry, i|
+        iter = @store.append
+        jump_label = @easy_jump_labels&.key(entry.path)
+        marker = if jump_label
+                   "#{jump_label} "
+                 elsif @marked.include?(entry.path)
+                   "✓ "
+                 elsif visual_index?(i)
+                   "▸ "
+                 else
+                   ""
+                 end
+        icon = entry.kind == :directory ? "📁 " : ""
+        iter.set_values([
+          "#{marker}#{icon}#{entry.name}",
+          entry.kind == :directory ? "" : human_size(entry.size),
+          entry.mtime.strftime("%Y-%m-%d %H:%M"),
+          entry.git_status.to_s,
+          entry.path,
+          entry.kind.to_s,
+        ])
+      end
+    end
+
+    def current_index
+      @cursor_index || 0
+    end
+
+    def select_index(index)
+      return if @visible_entries.empty?
+      index = index.clamp(0, @visible_entries.size - 1)
+      @cursor_index = index
+      rebuild_store if @visual_active
+      path = Gtk::TreePath.new(index.to_s)
+      iter = @store.get_iter(path)
+      @tree.selection.select_iter(iter)
+      @tree.set_cursor(path, @tree.columns.first, false)
+      @tree.scroll_to_cell(path, nil, false, 0.0, 0.0)
+      update_preview if @preview_toggle.active?
+    end
+
+    def move(delta)
+      select_index(current_index + delta)
+    end
+
+    def parent_directory
+      parent = File.dirname(@directory)
+      load_directory(parent) if parent != @directory
+    end
+
+    def activate_current
+      entry = current_entry
+      return unless entry
+      if entry.kind == :directory
+        load_directory(entry.path)
+      elsif file_is_text_file(entry.path)
+        jump_to_file(entry.path)
+        close
+      else
+        open_with_default_program(entry.path)
+      end
+    end
+
+    def toggle_visual
+      index = current_index
+      if @visual_active
+        clear_visual
+      else
+        @visual_active = true
+        @visual_anchor = index
+      end
+      rebuild_store
+      select_index(index)
+      update_status
+    end
+
+    def select_all_visual
+      return if @visible_entries.empty?
+      @visual_active = true
+      @visual_anchor = 0
+      select_index(@visible_entries.size - 1)
+    end
+
+    def clear_visual
+      @visual_active = false
+      @visual_anchor = nil
+    end
+
+    def easy_jump_labels(count)
+      return EJ_CHARS.first(count) if count <= EJ_CHARS.size
+      EJ_CHARS.product(EJ_CHARS).map(&:join).first(count)
+    end
+
+    def easy_jump_start
+      return if @visible_entries.empty?
+      labels = easy_jump_labels(@visible_entries.size)
+      @easy_jump_targets = {}
+      @easy_jump_labels = {}
+      @visible_entries.each_with_index do |entry, index|
+        @easy_jump_targets[labels[index]] = index
+        @easy_jump_labels[entry.path] = labels[index]
+      end
+      @easy_jump_input = ""
+      rebuild_store
+      update_status
+    end
+
+    def easy_jump_input(key)
+      if key == "esc" || key.size != 1
+        easy_jump_cancel
+        return true
+      end
+      @easy_jump_input << key.upcase
+      if (index = @easy_jump_targets[@easy_jump_input])
+        easy_jump_cancel(rebuild: false)
+        select_index(index)
+      elsif @easy_jump_targets.keys.none? { |label| label.start_with?(@easy_jump_input) }
+        easy_jump_cancel
+      else
+        update_status
+      end
+      true
+    end
+
+    def easy_jump_cancel(rebuild: true)
+      return unless @easy_jump_targets
+      @easy_jump_targets = nil
+      @easy_jump_labels = nil
+      @easy_jump_input = ""
+      rebuild_store if rebuild && @store
+      update_status if rebuild && @status
+    end
+
+    def visual_index?(index)
+      return false unless @visual_active && @visual_anchor
+      a, b = [@visual_anchor, current_index].minmax
+      index.between?(a, b)
+    end
+
+    def toggle_mark
+      entry = current_entry
+      return unless entry
+      @marked.include?(entry.path) ? @marked.delete(entry.path) : @marked.add(entry.path)
+      idx = current_index
+      rebuild_store
+      select_index(idx + 1)
+    end
+
+    def toggle_preview(show)
+      @preview_scroll.visible = show
+      update_preview if show
+      @tree.grab_focus
+    end
+
+    def update_preview
+      entry = current_entry
+      @preview.buffer.text = entry ? preview_text(entry) : ""
+    end
+
+    def preview_text(entry)
+      stat = File.lstat(entry.path)
+      info = "#{entry.path}\n#{entry.kind}  #{human_size(stat.size)}  #{stat.mtime}\n\n"
+      return info + directory_preview(entry.path) if entry.kind == :directory
+      return info + "[not a regular readable file]" unless File.file?(entry.path) && File.readable?(entry.path)
+      data = File.open(entry.path, "rb") { |f| f.read(PREVIEW_MAX_BYTES) }.to_s
+      data.force_encoding("UTF-8")
+      data = data.scrub("") if File.size(entry.path) > PREVIEW_MAX_BYTES && !data.valid_encoding?
+      return info + "[binary file]" if !data.valid_encoding? || data.include?("\0")
+      lines = data.lines
+      truncated = File.size(entry.path) > PREVIEW_MAX_BYTES || lines.size > PREVIEW_MAX_LINES
+      info + lines.first(PREVIEW_MAX_LINES).join + (truncated ? "\n[...]" : "")
+    rescue SystemCallError, IOError => e
+      "[#{e.message}]"
+    end
+
+    def directory_preview(path)
+      names = Dir.children(path).reject { |x| x.start_with?(".") }.sort
+      more = names.size > PREVIEW_MAX_LINES ? "\n[... #{names.size - PREVIEW_MAX_LINES} more]" : ""
+      names.first(PREVIEW_MAX_LINES).join("\n") + more
+    rescue SystemCallError => e
+      "[#{e.message}]"
+    end
+
+    def show_help
+      text = <<~HELP
+        Graphical File Manager prototype
+
+        j / k, arrows   move
+        h / left        parent directory
+        l / right       enter directory or open file
+        enter           enter/open
+        gg / G          first/last
+        s               easy jump to a visible entry
+        v               start/end visual range
+        V               select all visible entries
+        m               mark/unmark and move down
+        a               actions for marks/selection/current entry
+        r               rename current entry
+        p               preview on/off
+        o               switch name/time sorting
+        /               focus filter
+        ?               this help
+        escape          close
+
+        Action targets: marks first, then visual range, then current entry.
+      HELP
+      show_text_window("Graphical File Manager help", text)
+    end
+
+    def show_actions
+      targets = target_entries
+      return message("Graphical file manager: no files selected") if targets.empty?
+      win = make_modal_window("File actions")
+      box = Gtk::Box.new(:vertical, 6)
+      box.margin = 12
+      box.append(Gtk::Label.new("#{targets.size} selected"))
+      actions = {
+        "Open" => proc { activate_current },
+        "Rename" => proc { rename_current },
+        "Delete" => proc { confirm_delete(targets) },
+        "Cut" => proc { @cut_paths = targets.map(&:path); @copied_paths = []; message("#{targets.size} file(s) cut") },
+        "Copy" => proc { @copied_paths = targets.map(&:path); @cut_paths = []; message("#{targets.size} file(s) copied") },
+        "Paste here" => proc { paste_here },
+        "Zip…" => proc { prompt_zip(targets) },
+        "Backup…" => proc { prompt_backup(targets) },
+        "Properties" => proc { show_properties(targets) },
+      }
+      actions.delete("Rename") if targets.size != 1
+      actions.each do |label, callback|
+        button = Gtk::Button.new(label: label)
+        button.signal_connect("clicked") { win.destroy; run_dialog_callback("gfile #{label}") { callback.call } }
+        box.append(button)
+      end
+      cancel = Gtk::Button.new(label: "Cancel")
+      cancel.signal_connect("clicked") { win.destroy }
+      box.append(cancel)
+      win.set_child(box)
+      win.show
+    end
+
+    def rename_current
+      targets = target_entries
+      return message("Graphical file manager: rename requires one selected item") unless targets.size == 1
+      entry = targets.first
+      OneInputAction.new(nil, "Rename <b>#{GLib::Markup.escape_text(entry.name)}</b>",
+                         "New name", "Rename", proc { |name| rename_entry(entry, name) }).run
+    end
+
+    def rename_entry(entry, name)
+      name = name.to_s.strip
+      return message("Graphical file manager: invalid name") if name.empty? || name.include?(File::SEPARATOR)
+      destination = File.join(File.dirname(entry.path), name)
+      return message("Graphical file manager: #{destination} already exists") if File.exist?(destination)
+      FileUtils.mv(entry.path, destination)
+      refresh
+    rescue SystemCallError => e
+      message("Rename failed: #{e.message}")
+    end
+
+    def confirm_delete(targets)
+      names = targets.map { |e| e.kind == :directory ? "#{e.name}/" : e.name }
+      Gui.confirm("Delete #{targets.size} selected item(s)?",
+                  proc { delete_entries(targets) }, list: names)
+    end
+
+    def delete_entries(targets)
+      targets.each { |e| FileUtils.remove_entry_secure(e.path, false) }
+      refresh
+    rescue SystemCallError => e
+      message("Delete failed: #{e.message}")
+    end
+
+    def paste_here
+      if @cut_paths.any?
+        @cut_paths.each { |path| FileUtils.mv(path, unique_destination(path)) }
+        @cut_paths.clear
+      elsif @copied_paths.any?
+        @copied_paths.each { |path| FileUtils.copy_entry(path, unique_destination(path)) }
+      else
+        return message("Graphical file manager: nothing to paste")
+      end
+      refresh
+    rescue SystemCallError => e
+      message("Paste failed: #{e.message}")
+    end
+
+    def unique_destination(source)
+      destination = File.join(@directory, File.basename(source))
+      return destination unless File.exist?(destination)
+      base = File.basename(source, ".*")
+      ext = File.extname(source)
+      i = 1
+      loop do
+        candidate = File.join(@directory, "#{base}_copy#{i}#{ext}")
+        return candidate unless File.exist?(candidate)
+        i += 1
+      end
+    end
+
+    def prompt_zip(targets)
+      OneInputAction.new(nil, "Create zip archive", "Archive path", "Create",
+                         proc { |path| create_zip(targets, path) }).run
+    end
+
+    def create_zip(targets, path)
+      destination = File.expand_path(path.to_s, @directory)
+      return message("Graphical file manager: archive path is empty") if path.to_s.strip.empty?
+      args = targets.map { |e| File.basename(e.path) }
+      _out, err, status = Open3.capture3("zip", "-r", destination, *args, chdir: @directory)
+      message(status.success? ? "Created #{destination}" : "Zip failed: #{err.strip}")
+      refresh if status.success?
+    rescue SystemCallError => e
+      message("Zip failed: #{e.message}")
+    end
+
+    def prompt_backup(targets)
+      OneInputAction.new(nil, "Back up selected items", "Destination directory", "Back up",
+                         proc { |path| backup_entries(targets, path) }).run
+    end
+
+    def backup_entries(targets, path)
+      destination = File.expand_path(path.to_s)
+      return message("Graphical file manager: destination is not a directory") unless File.directory?(destination)
+      targets.each { |e| FileUtils.copy_entry(e.path, File.join(destination, e.name)) }
+      message("Backed up #{targets.size} item(s) to #{destination}")
+    rescue SystemCallError => e
+      message("Backup failed: #{e.message}")
+    end
+
+    def show_properties(targets)
+      text = targets.map do |e|
+        stat = File.lstat(e.path)
+        "#{e.path}\n  #{e.kind}, #{human_size(stat.size)}, modified #{stat.mtime}"
+      rescue SystemCallError => ex
+        "#{e.path}\n  [#{ex.message}]"
+      end.join("\n\n")
+      show_text_window("Properties", text)
+    end
+
+    def show_text_window(title, text)
+      win = make_modal_window(title)
+      win.set_default_size(600, 500)
+      view = Gtk::TextView.new
+      view.editable = false
+      view.cursor_visible = false
+      view.monospace = true
+      view.buffer.text = text
+      scroll = Gtk::ScrolledWindow.new
+      scroll.set_child(view)
+      win.set_child(scroll)
+      on_submit_escape(win, escape: proc { win.destroy })
+      win.show
+    end
+
+    def refresh
+      load_directory(@directory)
+    end
+
+    def toggle_sort
+      @sort = @sort == :name ? :mtime : :name
+      apply_filter
+    end
+
+    def update_status
+      marked = @marked.size
+      selected = target_entries.size
+      mode = @visual_active ? "VISUAL   " : ""
+      jump = @easy_jump_targets ? "JUMP #{@easy_jump_input}   " : ""
+      @status.text = "#{mode}#{jump}#{@visible_entries.size} entries   #{selected} selected   #{marked} marked   sort: #{@sort}"
+    end
+
+    def human_size(bytes)
+      return "#{bytes} B" if bytes < 1024
+      units = %w[KB MB GB TB]
+      value = bytes.to_f
+      unit = "B"
+      while value >= 1024 && units.any?
+        value /= 1024
+        unit = units.shift
+      end
+      format(value < 10 ? "%.1f %s" : "%.0f %s", value, unit)
+    end
+  end
+
+  class << self
+    attr_reader :browser
+
+    def open
+      if @browser
+        @browser.close
+        @browser = nil
+      else
+        browser = Browser.new
+        @browser = browser if browser.run
+      end
+    end
+
+    def close
+      @browser&.close
+      @browser = nil
+    end
+
+    def browser_closed(browser)
+      @browser = nil if @browser.equal?(browser)
+    end
+  end
+end
+
+def graphical_file_manager_init
+  return if vma.actions.include?("gfile.open")
+  reg_act("gfile.open", proc { GraphicalFileManager.open }, "Open graphical file manager")
+  add_keys "graphical_file_manager", { "C , o" => "gfile.open" }
+  vma.gui.menu.add_module_action("gfile.open", "Graphical File Manager")
+end
+
+def graphical_file_manager_disable
+  GraphicalFileManager.close
+  unbindkey "C , o"
+  unreg_act("gfile.open")
+  vma.gui.menu.remove_module_action("gfile.open")
+end
+end
