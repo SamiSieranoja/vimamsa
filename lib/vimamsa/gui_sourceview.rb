@@ -715,22 +715,25 @@ class VSourceView < GtkSource::View
   # positions the view itself, e.g. Buffer#revert_by_diff).
   def handle_deltas(scroll: true)
     any_change = false
-    while d = @bufo.deltas.shift
+    # The queue holds the changesets the Buffer applied, in order. Each one is
+    # a single user action for GTK.
+    while cs = @bufo.deltas.shift
       any_change = true
-      pos = d[0]
-      op = d[1]
-      num = d[2]
-      txt = d[3]
-      if op == DELETE
-        startiter = buffer.get_iter_at(:offset => pos)
-        enditer = buffer.get_iter_at(:offset => pos + num)
-        buffer.delete(startiter, enditer)
-      elsif op == INSERT
-        @applying_delta = true
-        startiter = buffer.get_iter_at(:offset => pos)
-        buffer.insert(startiter, txt)
-        @applying_delta = false
+      buffer.begin_user_action
+      cs.each_edit do |pos, removed, inserted|
+        if !removed.empty?
+          startiter = buffer.get_iter_at(:offset => pos)
+          enditer = buffer.get_iter_at(:offset => pos + removed.size)
+          buffer.delete(startiter, enditer)
+        end
+        if !inserted.empty?
+          @applying_delta = true
+          startiter = buffer.get_iter_at(:offset => pos)
+          buffer.insert(startiter, inserted)
+          @applying_delta = false
+        end
       end
+      buffer.end_user_action
     end
     if any_change
       remask_gtk_buffer

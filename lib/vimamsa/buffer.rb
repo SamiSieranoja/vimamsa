@@ -782,27 +782,67 @@ class Buffer < String
     @hl_queue << [startpos, endpos]
   end
 
+  # Apply a ChangeSet to the text and everything that follows it: the GTK view
+  # (through the @deltas queue, read by handle_deltas), LSP, marks, edit
+  # positions, line ends, highlights and the cursor (auto_update_cpos: move
+  # the cursor with the text; otherwise the caller places it).
+  # Doesn't record undo; add_change does. Returns the changeset with the text
+  # of its deletes filled in, or nil when it doesn't fit the buffer (a
+  # changeset for another version, or longer than the text).
+  def apply_changeset(cs, auto_update_cpos = false)
+    if cs.version && cs.version != @version
+      debug "changeset for version #{cs.version}, buffer is at #{@version}", 2
+      return nil
+    end
+    begin
+      cs.resolve!(self)
+    rescue ArgumentError => ex
+      debug "changeset refused: #{ex.message}", 2
+      return nil
+    end
+    return cs if cs.empty?
+    cs.each_edit do |pos, removed, inserted|
+      apply_delete(pos, removed, auto_update_cpos) unless removed.empty?
+      apply_insert(pos, inserted, auto_update_cpos) unless inserted.empty?
+    end
+    @deltas << cs
+    # The version only guards the first apply; undo and redo apply it again
+    cs.version = nil
+    debug("CHANGESET=#{cs.inspect}", 2)
+    @update_highlight = true
+    cs
+  end
+
+  # Old interface: run one [pos, INSERT/DELETE, len, text] delta. Returns the
+  # delta with a delete's text in [3], as before.
   def run_delta(delta, auto_update_cpos = false)
-    # auto_update_cpos: In some cases position of cursor should be updated automatically based on change to buffer (delta). In other cases this is handled by the action that creates the delta.
+    cs = apply_changeset(changeset_from_delta(delta), auto_update_cpos)
+    return delta if cs.nil?
+    delta[3] = cs.each_edit.first[1] if delta[1] == DELETE && !cs.empty?
+    delta
+  end
 
-    # delta[0]: char position
-    # delta[1]: INSERT or DELETE
-    # delta[2]: number of chars affected
-    # delta[3]: text to add in case of insert
+  def changeset_from_delta(d)
+    if d[1] == DELETE
+      ChangeSet.delete(d[0], d[3].is_a?(String) && d[3].size == d[2] ? d[3] : d[2])
+    else
+      ChangeSet.insert(d[0], d[3].to_s)
+    end
+  end
 
+  # One edit of apply_changeset: before the text changes, tell LSP (it needs
+  # the old line and column) and note the edit position.
+  def before_edit(pos, op, len, text)
     @version += 1
     if cnf.btree.experimental?
-      @bt.handle_delta(Delta.new(delta[0], delta[1], delta[2], delta[3]))
+      @bt.handle_delta(Delta.new(pos, op, len, text))
     end
-
     if !@lsp.nil?
-      dc = delta.clone
-      dc[3] = "" if dc[3].nil?
-      dc[4] = get_line_and_col_pos(delta[0])
-      dc[5] = get_line_and_col_pos(delta[0] + delta[2])
+      dc = [pos, op, len, text.to_s]
+      dc[4] = get_line_and_col_pos(pos)
+      dc[5] = get_line_and_col_pos(pos + len)
       @lsp.handle_delta(dc, @fname, @version)
     end
-    pos = delta[0]
     # Reloading from disk keeps the user's own edit positions (shifted by
     # update_index) instead of recording the external changes.
     if !@reloading
@@ -817,44 +857,41 @@ class Buffer < String
       end
       @edit_pos_history_i = 0
     end
+  end
 
-    if delta[1] == DELETE
-      delta[3] = self.slice!(delta[0], delta[2])
-      cleanup_deleted_images(delta[3])
-      @deltas << delta
-      update_index(pos, -delta[2])
-      update_line_ends(pos, -delta[2], delta[3])
-      update_highlights(pos, -delta[2], delta[3])
-      update_cursor_pos(pos, -delta[2]) if auto_update_cpos
+  def apply_delete(pos, removed, auto_update_cpos)
+    n = removed.size
+    before_edit(pos, DELETE, n, removed)
+    self.slice!(pos, n)
+    cleanup_deleted_images(removed)
+    update_index(pos, -n)
+    update_line_ends(pos, -n, removed)
+    update_highlights(pos, -n, removed)
+    update_cursor_pos(pos, -n) if auto_update_cpos
 
-      @update_hl_startpos = pos - delta[2]
-      @update_hl_endpos = pos
-      add_hl_update(@update_hl_startpos, @update_hl_endpos)
-    elsif delta[1] == INSERT
-      self.insert(delta[0], delta[3])
-      @deltas << delta
-      debug [pos, +delta[2]].inspect
-      update_index(pos, +delta[2])
-      update_cursor_pos(pos, +delta[2]) if auto_update_cpos
-      update_line_ends(pos, +delta[2], delta[3])
-      update_highlights(pos, +delta[2], delta[3])
+    @update_hl_startpos = pos - n
+    @update_hl_endpos = pos
+    add_hl_update(@update_hl_startpos, @update_hl_endpos)
+  end
 
-      @update_hl_startpos = pos
-      @update_hl_endpos = pos + delta[2]
-      add_hl_update(@update_hl_startpos, @update_hl_endpos)
+  def apply_insert(pos, text, auto_update_cpos)
+    n = text.size
+    before_edit(pos, INSERT, n, text)
+    self.insert(pos, text)
+    debug [pos, +n].inspect
+    update_index(pos, +n)
+    update_cursor_pos(pos, +n) if auto_update_cpos
+    update_line_ends(pos, +n, text)
+    update_highlights(pos, +n, text)
 
-      if delta[3]&.include?("⟦img:")
-        buf_ref = self
-        run_as_idle proc { hpt_scan_images(buf_ref) }
-      end
+    @update_hl_startpos = pos
+    @update_hl_endpos = pos + n
+    add_hl_update(@update_hl_startpos, @update_hl_endpos)
+
+    if text.include?("⟦img:")
+      buf_ref = self
+      run_as_idle proc { hpt_scan_images(buf_ref) }
     end
-    debug("DELTA=#{delta.inspect}", 2)
-    # sanity_check_line_ends #TODO: enable with debug mode
-    #highlight_c()
-
-    @update_highlight = true
-
-    return delta
   end
 
   # Update cursor position after change in buffer contents.
@@ -901,30 +938,23 @@ class Buffer < String
     end
   end
 
-  def apply_inverse_delta(d)
-    if d[1] == DELETE
-      run_delta([d[0], INSERT, 0, d[3]])
-    elsif d[1] == INSERT
-      run_delta([d[0], DELETE, d[3].size])
-    end
-  end
-
+  # An undo group is a list of changesets, in the order they were applied
   def undo()
     new_undo_group  # flush any in-progress group first
     return if @edit_history.empty?
     group = @edit_history.pop
     @redo_stack << group
-    group.reverse_each { |d| apply_inverse_delta(d) }
-    set_pos(group.first[0])
+    group.reverse_each { |cs| apply_changeset(cs.invert) }
+    set_pos(group.first.first_pos || 0)
     calculate_line_and_column_pos
   end
 
   def redo()
     return if @redo_stack.empty?
     group = @redo_stack.pop
-    group.each { |d| run_delta(d) }
+    group.each { |cs| apply_changeset(cs) }
     @edit_history << group
-    set_pos(group.last[0])
+    set_pos(group.last.first_pos || 0)
     calculate_line_and_column_pos
   end
 

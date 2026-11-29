@@ -278,9 +278,14 @@ kind.
    `invert`, `each_edit`, and the property tests. No editor integration yet.
    (`lib/vimamsa/changeset.rb`, `tests/test_changeset.rb`; `to_a` / `from_a` added for
    the change log of `doc/history_log_plan.md`.)
-2. The buffer applies changesets: `run_delta` → `apply_changeset`, with `add_delta` as an
-   adapter. GTK uses `each_edit`. Undo groups hold changesets (append for now). LSP is
-   sent one change per `each_edit`.
+2. Done (2026-11-29): the buffer applies changesets: `run_delta` → `apply_changeset`, with
+   `add_delta` / `run_delta` as adapters, and `add_change` / `buf.change { |c| … }` for new
+   code. The GTK queue (`@deltas`, still named so) holds changesets, and `handle_deltas`
+   applies each one with `each_edit` in one user action. Undo groups hold changesets
+   (appended), undo applies `invert`. A changeset's `version` is checked on its first
+   apply only. Differs from the plan: LSP still gets one change per delete and per insert
+   (a replace is two), and the position updates (marks, line ends, …) still run per
+   delete and insert, until step 3.
 3. `map_pos`, and moving the position updates from `run_delta` onto it, one structure
    at a time: marks, edit history, highlights, fold anchors, cursor. Keep line ends
    specialized if faster, but tested.

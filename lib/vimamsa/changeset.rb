@@ -46,8 +46,13 @@ module Vimamsa
       cs
     end
 
+    # The buffer version the changeset was built for (Buffer#change sets it),
+    # or nil when it may apply to any version whose text matches
+    attr_accessor :version
+
     def initialize
       @ops = []
+      @version = nil
     end
 
     def retain(n)
@@ -103,10 +108,24 @@ module Vimamsa
     # from doc. A delete whose text doesn't match doc, or a changeset longer than
     # doc, raises ArgumentError and leaves doc unchanged.
     def apply!(doc)
-      check_against(doc)
-      fill_deletes(doc)
+      resolve!(doc)
       each_edit { |pos, removed, inserted| doc[pos, removed.size] = inserted }
       doc
+    end
+
+    # Check that the changeset fits doc (the document before the change) and
+    # take the text of deletes given as a length from it. Raises ArgumentError
+    # if it doesn't fit; then the changeset is unchanged.
+    def resolve!(doc)
+      check_against(doc)
+      fill_deletes(doc)
+      self
+    end
+
+    # Position of the first change, nil for an empty changeset
+    def first_pos
+      each_edit { |pos, _r, _i| return pos }
+      nil
     end
 
     # The undo of this change: inserts become deletes and deletes inserts.

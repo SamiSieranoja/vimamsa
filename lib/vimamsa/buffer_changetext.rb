@@ -5,13 +5,51 @@ module Vimamsa
 
 class Buffer < String
 
-  #TODO: change to apply=true as default
-  def add_delta(delta, apply = false, auto_update_cpos = false)
+  # A change made by the user or by an action: apply it and record it for undo.
+  # Returns the applied changeset (deletes filled in), or nil if it was
+  # refused (read-only page, or a changeset that doesn't fit the text).
+  def add_change(cs, auto_update_cpos = false)
     if @read_only
       message("This page is read-only")
-      return
+      return nil
     end
     @t_modified = Time.now
+    cs = apply_changeset(cs, auto_update_cpos)
+    return nil if cs.nil?
+    return cs if cs.empty?
+
+    @edit_version += 1
+    @redo_stack = []
+
+    # cnf.undo.insert_one_step: no time-based steps inside an Insert session
+    unless @macro_group_active || (cnf.undo.insert_one_step? && vma.kbd&.get_mode == :insert)
+      if @last_delta_time && (Time.now - @last_delta_time) > cnf.undo.group_threshold!
+        new_undo_group
+      end
+    end
+    @current_group << cs
+    @last_delta_time = Time.now
+    if self[-1] != "\n"
+      add_change(ChangeSet.insert(self.size, "\n"))
+    end
+    reset_larger_cpos #TODO: correct here?
+    refresh_title
+    cs
+  end
+
+  # Build a changeset for the current text and apply it as one change:
+  #   buf.change { |c| c.retain(6).delete("world").insert("there!") }
+  def change(auto_update_cpos = false)
+    cs = ChangeSet.new
+    cs.version = @version
+    yield cs
+    add_change(cs, auto_update_cpos)
+  end
+
+  # Old interface: delta = [pos, INSERT, len, text] or [pos, DELETE, len].
+  # Every caller applies at once (apply = true). A delete longer than the
+  # text is cut at its end, and a position outside the text is ignored.
+  def add_delta(delta, apply = true, auto_update_cpos = false)
     return if !is_delta_ok(delta)
     if delta[1] == DELETE
       return if delta[0] >= self.size
@@ -20,28 +58,9 @@ class Buffer < String
         delta[2] = self.size - delta[0]
       end
     end
-
-    @edit_version += 1
-    @redo_stack = []
-    if apply
-      delta = run_delta(delta, auto_update_cpos)
-    else
-      @deltas << delta
-    end
-
-    # cnf.undo.insert_one_step: no time-based steps inside an Insert session
-    unless @macro_group_active || (cnf.undo.insert_one_step? && vma.kbd&.get_mode == :insert)
-      if @last_delta_time && (Time.now - @last_delta_time) > cnf.undo.group_threshold!
-        new_undo_group
-      end
-    end
-    @current_group << delta
-    @last_delta_time = Time.now
-    if self[-1] != "\n"
-      add_delta([self.size, INSERT, 1, "\n"], true)
-    end
-    reset_larger_cpos #TODO: correct here?
-    refresh_title
+    cs = add_change(changeset_from_delta(delta), auto_update_cpos)
+    delta[3] = cs.each_edit.first[1] if cs && delta[1] == DELETE && !cs.empty?
+    delta
   end
 
   # Indents whole buffer using external program

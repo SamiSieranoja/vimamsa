@@ -412,8 +412,8 @@ Replace the `[pos, op, len, text]` delta arrays with OT-style changesets (`retai
 `delete` / `insert`, with optional attributes), as in CodeMirror and Quill. They give
 one `map_pos` for every position-based structure, composed undo groups, formatting
 changes for WYSIWYG, and later `transform` for multiple cursors. Decided 2026-11-21.
-Plan: `doc/delta_syntax_plan.md`. Step 1 is done (the `ChangeSet` class, not used by
-the editor yet; see DONE). Next: step 2, the buffer applies changesets.
+Plan: `doc/delta_syntax_plan.md`. Steps 1 and 2 are done (the `ChangeSet` class; the
+buffer, GTK view and undo work on changesets; see DONE). Next: step 3, `map_pos`.
 
 ### Change log per file: undo across restarts, crash recovery
 
@@ -489,6 +489,12 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Changesets, step 2: the buffer applies changesets** (2026-11-29, uncommitted):
+  `Buffer#apply_changeset` replaces `run_delta`, `add_change` / `buf.change { |c| … }`
+  replace `add_delta` (both kept as adapters). The GTK view applies each changeset in one
+  user action; undo groups hold changesets and undo applies `invert`. A changeset built for
+  another buffer version, or that doesn't fit the text, is refused. Tests in
+  `tests/test_buffer_changeset.rb`.
 - **Changesets, step 1: the `ChangeSet` class** (2026-11-29, `f0c8dde`):
   `lib/vimamsa/changeset.rb` with `retain` / `delete` / `insert`, the `insert` / `delete`
   / `replace` constructors, `apply` / `apply!` on a String, `invert`, `each_edit` and

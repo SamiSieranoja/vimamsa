@@ -314,18 +314,17 @@ class VMAgui
 
   def handle_deltas()
     view.delete_cursor_char
-    while d = buf.deltas.shift
-      pos = d[0]
-      op = d[1]
-      num = d[2]
-      txt = d[3]
-      if op == DELETE
-        startiter = @buf1.get_iter_at(:offset => pos)
-        enditer = @buf1.get_iter_at(:offset => pos + num)
-        @buf1.delete(startiter, enditer)
-      elsif op == INSERT
-        startiter = @buf1.get_iter_at(:offset => pos)
-        @buf1.insert(startiter, txt)
+    while cs = buf.deltas.shift
+      cs.each_edit do |pos, removed, inserted|
+        if !removed.empty?
+          startiter = @buf1.get_iter_at(:offset => pos)
+          enditer = @buf1.get_iter_at(:offset => pos + removed.size)
+          @buf1.delete(startiter, enditer)
+        end
+        if !inserted.empty?
+          startiter = @buf1.get_iter_at(:offset => pos)
+          @buf1.insert(startiter, inserted)
+        end
       end
     end
   end
