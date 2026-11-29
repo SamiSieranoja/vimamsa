@@ -489,7 +489,7 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Changesets, step 2: the buffer applies changesets** (2026-11-29, uncommitted):
+- **Changesets, step 2: the buffer applies changesets** (2026-11-29, `a645f55`):
   `Buffer#apply_changeset` replaces `run_delta`, `add_change` / `buf.change { |c| … }`
   replace `add_delta` (both kept as adapters). The GTK view applies each changeset in one
   user action; undo groups hold changesets and undo applies `invert`. A changeset built for
