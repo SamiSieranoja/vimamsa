@@ -25,11 +25,10 @@ class Buffer
   def history
     return nil unless history_enabled?
     path = File.expand_path(@fname)
-    if @history.nil? || @history_path != path
+    if @history_path != path
       @history_path = path
       @history_attached = false
-      loc = (cnf.history.location! || "beside").to_s == "data_dir" ? :data_dir : :beside
-      @history = HistoryLog.new(HistoryLog.path_for(path, location: loc, data_dir: vma_data_dir), path: path)
+      @history = history_opted_out?(path) ? nil : HistoryLog.new(history_file_for(path), path: path)
     end
     @history
   end
@@ -41,6 +40,13 @@ class Buffer
   def history_max_kb
     kb = cnf.history.max_kb!
     kb.nil? || kb.to_i <= 0 ? nil : kb.to_i
+  end
+
+  # The file's history file may have moved (history_file_renamed): look it up
+  # again on the next change
+  def history_detach_path
+    @history_path = nil
+    @history_attached = false
   end
 
   # The text changed without the log (set_content, an undo of a step the log
@@ -194,6 +200,50 @@ class Buffer
     File.open(ex, "a") { |io| io.write("\n") if File.size?(ex) && !File.read(ex).end_with?("\n"); io.puts(".vimamsa/") }
   rescue SystemCallError, IOError
     nil
+  end
+
+  # ── clearing and turning off ──
+
+  # Delete this file's edit history (deleted text stays in the history, and a
+  # history next to the file goes along when the folder is copied). Undo then
+  # starts from now.
+  def history_clear
+    return message("No edit history: the buffer has no file") if @fname.nil?
+    Gui.confirm("Clear the edit history of <b>#{CGI.escapeHTML(File.basename(@fname))}</b>? Undo won't go back further than now.",
+                proc { |x| history_clear_now if x["yes_btn"] == "submit" })
+  end
+
+  def history_clear_now
+    history_file_deleted(@fname)
+    @edit_history = []
+    @redo_stack = []
+    @current_group = []
+    @history_disk_steps = nil
+    @history_expanded = nil
+    @history_path = nil # look up the history (and the opt-out) again
+    @history_attached = false
+    message("Cleared the edit history of #{File.basename(@fname)}")
+  end
+
+  # Turn off edit history for every file in this file's folder: a
+  # `.vimamsa/nohistory` file there. The folder's existing histories are deleted.
+  def history_off_here
+    return message("No edit history: the buffer has no file") if @fname.nil?
+    dir = File.dirname(File.expand_path(@fname))
+    Gui.confirm("Turn off the edit history of the files in <b>#{CGI.escapeHTML(dir)}</b>? Their history files there are deleted.",
+                proc { |x| history_off_here_now if x["yes_btn"] == "submit" })
+  end
+
+  def history_off_here_now
+    dir = File.dirname(File.expand_path(@fname))
+    hdir = File.join(dir, ".vimamsa")
+    FileUtils.mkdir_p(hdir)
+    Dir.glob(File.join(hdir, "*.hist")).each { |f| File.delete(f) }
+    File.write(File.join(hdir, "nohistory"), "Vimamsa keeps no edit history of the files in this folder.\n")
+    history_clear_now
+    message("Edit history turned off for #{dir}")
+  rescue SystemCallError => ex
+    message("Could not turn off the edit history: #{ex.message}")
   end
 
   # ── undo and redo after a restart ──
@@ -367,4 +417,70 @@ class Buffer
     message("Discarded the unsaved changes of #{File.basename(@fname)} (still in its edit history)")
   end
 end
+
+# ── history files, for any code that renames, moves or deletes files ──
+
+def history_location
+  (cnf.history.location! || "beside").to_s == "data_dir" ? :data_dir : :beside
+end
+
+# The history file of path, where the settings put it
+def history_file_for(path)
+  HistoryLog.path_for(path, location: history_location, data_dir: vma_data_dir)
+end
+
+# Where a history of path can be: next to it and in the data dir
+def history_files_of(path)
+  [HistoryLog.path_for(path, location: :beside, data_dir: vma_data_dir),
+   HistoryLog.path_for(path, location: :data_dir, data_dir: vma_data_dir)].uniq
+end
+
+# A `.vimamsa/nohistory` file in path's folder turns its history off
+def history_opted_out?(path)
+  File.exist?(File.join(File.dirname(File.expand_path(path)), ".vimamsa", "nohistory"))
+end
+
+# path was renamed or moved to new_path: its history goes along (file
+# managers call this after moving a file)
+def history_file_renamed(path, new_path)
+  history_files_of(path).each do |f|
+    next unless File.exist?(f)
+    target = File.basename(File.dirname(f)) == ".vimamsa" ? HistoryLog.path_for(new_path, location: :beside, data_dir: vma_data_dir) :
+                                                          HistoryLog.path_for(new_path, location: :data_dir, data_dir: vma_data_dir)
+    HistoryLog.new(f).retarget(target, File.expand_path(new_path))
+  end
+  vma.buffers.list.each { |b| b.history_detach_path if b.is_a?(Buffer) }
+rescue SystemCallError => ex
+  message("Could not move the edit history of #{File.basename(path)}: #{ex.message}")
+end
+
+# path was deleted: so is its history
+def history_file_deleted(path)
+  history_files_of(path).each { |f| File.delete(f) if File.exist?(f) }
+  dir = File.join(File.dirname(File.expand_path(path)), ".vimamsa")
+  Dir.rmdir(dir) if File.directory?(dir) && Dir.empty?(dir)
+rescue SystemCallError => ex
+  message("Could not delete the edit history of #{File.basename(path)}: #{ex.message}")
+end
+
+# Delete the histories whose file no longer exists: in folder's `.vimamsa/`
+# and in the data dir. Returns how many.
+def history_cleanup(folder)
+  n = 0
+  hdir = File.join(folder, ".vimamsa")
+  Dir.glob(File.join(hdir, "*.hist")).each do |f|
+    next if File.exist?(File.join(folder, File.basename(f, ".hist")))
+    File.delete(f)
+    n += 1
+  end
+  Dir.rmdir(hdir) if File.directory?(hdir) && Dir.empty?(hdir)
+  Dir.glob(File.join(vma_data_dir, "history", "*.hist")).each do |f|
+    path = HistoryLog.new(f).header["path"]
+    next if path.nil? || File.exist?(path)
+    File.delete(f)
+    n += 1
+  end
+  n
+end
+
 end # module Vimamsa

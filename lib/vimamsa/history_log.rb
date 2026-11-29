@@ -116,6 +116,31 @@ module Vimamsa
       append({ "k" => "redo", "t" => time.to_f })
     end
 
+    # Move the history to new_file, as the history of path (the file was renamed
+    # or moved). Only the header (never encrypted) is rewritten; the other blocks
+    # are copied as they are, so no key is needed.
+    def retarget(new_file, path)
+      data = File.binread(@file)
+      return false unless data.start_with?(MAGIC)
+      pos = MAGIC.bytesize
+      len, _crc, type = data.byteslice(pos, HEADER).unpack("L<L<C")
+      return false unless type == T_HEADER && len
+      hdr = (JSON.parse(data.byteslice(pos + HEADER, len).force_encoding(Encoding::UTF_8)) rescue {})
+      hdr["path"] = path
+      rest = data.byteslice((pos + HEADER + len)..)
+      FileUtils.mkdir_p(File.dirname(new_file))
+      tmp = "#{new_file}.tmp#{Process.pid}"
+      File.open(tmp, "wb") { |io| io.write(MAGIC + block(T_HEADER, JSON.generate(hdr), key: nil) + rest); io.fsync }
+      File.rename(tmp, new_file)
+      File.delete(@file) if File.exist?(@file) && File.expand_path(@file) != File.expand_path(new_file)
+      @file = new_file
+      @path = path
+      @cache = nil
+      true
+    ensure
+      File.delete(tmp) if tmp && File.exist?(tmp)
+    end
+
     # The text was saved: rewrite the history file with text as the base copy
     # and a new anchor. stat: the saved file's File::Stat (for the cheap check in
     # file_state). max_kb: the limit for the records (nil: none).

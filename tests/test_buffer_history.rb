@@ -464,4 +464,132 @@ class TestBufferHistory < VmaTest
     cnf.fold.start_closed = saved
     teardown_history
   end
+  # ── clearing, turning off, renames, deletes, cleanup ──
+
+  def test_clear_history
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    b.save
+    b.history_clear_now
+    assert !File.exist?(hist_path(path)), "history file deleted"
+    b.undo
+    assert_eq "xabc\n", b.to_s, "undo starts from now"
+    b.add_change(ChangeSet.insert(0, "y"))
+    r = log_of(path).restore
+    assert_eq "yxabc\n", r[:text]
+    assert_eq 1, r[:undo].size, "a new history, from the cleared point"
+  ensure
+    teardown_history
+  end
+
+  def test_nohistory_file_turns_it_off
+    setup_history
+    FileUtils.mkdir_p(File.join(@dir, ".vimamsa"))
+    File.write(File.join(@dir, ".vimamsa", "nohistory"), "")
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    assert !File.exist?(hist_path(path))
+  ensure
+    teardown_history
+  end
+
+  def test_turn_off_here
+    setup_history
+    path = file("abc\n")
+    other = file("other\n", "other.txt")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    o = open_buf(other)
+    o.add_change(ChangeSet.insert(0, "y"))
+    b.history_off_here_now
+    assert !File.exist?(hist_path(path)) && !File.exist?(hist_path(other)), "the folder's histories are deleted"
+    assert File.exist?(File.join(@dir, ".vimamsa", "nohistory"))
+    b.add_change(ChangeSet.insert(0, "z"))
+    assert !File.exist?(hist_path(path)), "and no new ones"
+  ensure
+    teardown_history
+  end
+
+  def test_rename_moves_the_history
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    b.save
+    new_path = File.join(@dir, "renamed.txt")
+    File.rename(path, new_path)
+    history_file_renamed(path, new_path)
+    assert !File.exist?(hist_path(path))
+    assert File.exist?(hist_path(new_path))
+    assert_eq new_path, HistoryLog.new(hist_path(new_path)).header["path"]
+    b2 = reopen(new_path)
+    b2.undo
+    assert_eq "abc\n", b2.to_s
+  ensure
+    teardown_history
+  end
+
+  def test_rename_in_the_data_dir
+    setup_history
+    cnf.history.location = "data_dir"
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    b.save
+    old_h = history_file_for(path)
+    assert File.exist?(old_h)
+    new_path = File.join(@dir, "moved.txt")
+    File.rename(path, new_path)
+    history_file_renamed(path, new_path)
+    assert !File.exist?(old_h)
+    assert_eq new_path, HistoryLog.new(history_file_for(new_path)).header["path"]
+  ensure
+    FileUtils.rm_f(history_file_for(File.join(@dir, "moved.txt"))) if @dir
+    teardown_history
+  end
+
+  # An encrypted history moves without the key, and still opens with it
+  def test_retarget_encrypted
+    setup_history
+    crypt = Encrypt.new("pw")
+    a = File.join(@dir, "a.hist")
+    log = HistoryLog.new(a, path: "/x/a", crypt: crypt)
+    log.save("secret\n")
+    log.append_edit(ChangeSet.insert(0, "top "))
+    HistoryLog.new(a).retarget(File.join(@dir, "b.hist"), "/x/b")
+    moved = HistoryLog.new(File.join(@dir, "b.hist"), crypt: crypt)
+    assert_eq "/x/b", moved.header["path"]
+    assert_eq "top secret\n", moved.restore[:text]
+  ensure
+    teardown_history
+  end
+
+  def test_delete_takes_the_history
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    File.delete(path)
+    history_file_deleted(path)
+    assert !File.exist?(hist_path(path))
+    assert !File.exist?(File.join(@dir, ".vimamsa")), "the empty .vimamsa folder too"
+  ensure
+    teardown_history
+  end
+
+  def test_cleanup_of_orphans
+    setup_history
+    keep = file("keep\n", "keep.txt")
+    gone = file("gone\n", "gone.txt")
+    [keep, gone].each { |p| open_buf(p).add_change(ChangeSet.insert(0, "x")) }
+    File.delete(gone)
+    assert_eq 1, history_cleanup(@dir)
+    assert File.exist?(hist_path(keep))
+    assert !File.exist?(hist_path(gone))
+  ensure
+    teardown_history
+  end
 end

@@ -36,6 +36,7 @@ module Vimamsa
 
       add_to_menu "Edit.Undo", { :label => "Undo edit", :action => "undo.last" }
       add_to_menu "Edit.Redo", { :label => "Redo edit", :action => "undo.redo" }
+      add_to_menu "Edit.ClearHistory", { :label => "Clear edit history of this file", :action => "undo.history.clear" }
       add_to_menu "Edit.SearchReplace", { :label => "Search and replace", :action => "search.replace" }
       add_to_menu "Edit.Find", { :label => "Find", :action => "search.buf" }
       add_to_menu "Edit.AutoFormat", { :label => "Auto format buffer", :action => "edit.indent.buf" }

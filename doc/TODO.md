@@ -544,6 +544,12 @@ next to an encrypted file.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Change log per file, step 5: clear, opt out, renames, cleanup** (2026-11-29,
+  uncommitted): Edit ▸ Clear edit history of this file; a `.vimamsa/nohistory` file
+  (or `undo.history.off_here`) turns history off for a folder; `history_file_renamed`
+  / `history_file_deleted` move or delete a file's history ("Delete current file"
+  uses it); `undo.history.cleanup` removes orphaned histories. Tests in
+  `tests/test_buffer_history.rb`.
 - **Change log per file, step 4: outside changes; no overwriting them on save**
   (2026-11-29, `2c9f004`): a file changed outside the editor (or put back to an older
   save) is one undo step when opened, and its history is kept; a reload while open is

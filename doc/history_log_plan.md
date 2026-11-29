@@ -16,10 +16,11 @@
 - Saving and autosave write on the main thread, through `write_file_safely` (a temp
   file and a rename).
 
-Steps 1–4 are done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`) and the
+Steps 1–5 are done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`) and the
 editor's side (`lib/vimamsa/buffer_history.rb`): every change is logged, unsaved
 changes are offered after a crash, the autosave file is gone, undo and redo survive
-a restart, and changes made outside the editor are undo steps. Act next on step 5.
+a restart, changes made outside the editor are undo steps, and the history can be
+cleared, turned off per folder and follows renames. Act next on step 6.
 
 ## Goal
 
@@ -247,9 +248,19 @@ save, not extended.
      stops and asks: Overwrite / Reload (your changes stay in undo) / Review diff.
      Save As records the target first (the file chooser already asked). This doesn't
      need the history, and replaces the throttled check `save` ignored.
-5. The care items for history next to the file: clear history, the per-folder
-   opt-out, `.git/info/exclude`, moving the history with a rename, cleaning up
-   orphans.
+5. Done: the care items for history next to the file.
+   - Edit ▸ Clear edit history of this file (`undo.history.clear`, asks first):
+     deletes the history; undo starts from now.
+   - A `.vimamsa/nohistory` file turns history off for the files of its folder;
+     `undo.history.off_here` creates it and deletes the folder's histories.
+   - `history_file_renamed(old, new)` / `history_file_deleted(path)` (module
+     functions in `buffer_history.rb`) move or delete a file's history, beside the
+     file or in the data dir; "Delete current file" calls the second. Moving an
+     encrypted history needs no key (`HistoryLog#retarget` rewrites only the
+     header). File managers should call them after moving or deleting a file.
+   - `undo.history.cleanup` removes the histories of files that no longer exist, in
+     the current file's folder and in the data dir.
+   - `.git/info/exclude` was done in step 2.
 6. Encrypted buffers in the editor (the history file already supports them).
 
 ## Decisions (step 1)

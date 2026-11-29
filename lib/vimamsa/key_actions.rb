@@ -237,6 +237,12 @@ reg_act("buf.run.ruby", proc { run_buffer_as_ruby }, "Run the file as Ruby (save
 reg_act("term.line.autoclose", proc { buf.execute_current_line_in_terminal(true) }, "Execute current line in terminal. Close after execution.")
 reg_act("style.images", proc { hpt_scan_images() }, "Show images inserted with ⟦img:file.png⟧ syntax")
 reg_act("file.delete", proc { bufs.delete_current_buffer() }, "Delete current file")
+reg_act("undo.history.clear", proc { buf.history_clear }, "Clear the edit history of this file")
+reg_act("undo.history.off_here", proc { buf.history_off_here }, "Turn off edit history for the files in this folder")
+reg_act("undo.history.cleanup", proc {
+  dir = buf.fname ? File.dirname(File.expand_path(buf.fname)) : Dir.pwd
+  message("Removed #{history_cleanup(dir)} edit histories of files that no longer exist")
+}, "Remove edit histories of deleted files (this folder and the data dir)")
 
 
 act_list = {

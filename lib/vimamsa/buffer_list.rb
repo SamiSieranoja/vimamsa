@@ -272,6 +272,7 @@ class BufferList
     if is_existing_file(fn)
       message("Deleting file: #{fn}")
       File.delete(fn)
+      history_file_deleted(fn)
     end
   end
 end
