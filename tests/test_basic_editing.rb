@@ -140,3 +140,30 @@ class TestDeleteFindChar < VmaTest
     assert_buf "foo\nbar\n"
   end
 end
+
+# Auto-indent on Enter copies the indent of the text before the cursor; the
+# rest of the line, its indent included, moves down as it is
+class TestEnterIndent < VmaTest
+  def enter_times(text, pos, n)
+    buf.set_content(text)
+    buf.set_pos(pos)
+    act "mode.insert"
+    keys(Array.new(n, "enter").join(" "))
+    act "mode.prev"
+  end
+
+  def test_enter_at_start_of_indented_line_adds_no_indent
+    enter_times("SDSFSDF\n     \n", 8, 3)
+    assert_buf "SDSFSDF\n\n\n\n     \n"
+  end
+
+  def test_enter_at_end_of_indented_line_indents
+    enter_times("x\n    abc\n", 9, 1)
+    assert_buf "x\n    abc\n    \n"
+  end
+
+  def test_enter_inside_the_indent_keeps_its_width
+    enter_times("x\n    abc\n", 4, 1) # two spaces before the cursor, two after
+    assert_buf "x\n  \n    abc\n"
+  end
+end

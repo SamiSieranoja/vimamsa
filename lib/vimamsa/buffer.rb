@@ -1492,8 +1492,9 @@ class Buffer < String
 
     c = "\n" if c == "\r"
     if cnf.indent_based_on_last_line? and c == "\n" and @lpos > 0
-      # Indent start of new line based on last line
-      last_line = line(@lpos)
+      # Indent start of new line based on last line: only the part before the
+      # cursor counts, since the rest (its indent too) moves to the new line
+      last_line = line(@lpos)[0, @cpos].to_s
       m = /^( +)([^ ]+|$)/.match(last_line)
       if m
         c = c + " " * m[1].size if m
