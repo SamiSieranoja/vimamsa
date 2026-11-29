@@ -511,15 +511,6 @@ Constraints:
   `doc/done/appimage.md`.
 - Check each port with a full VM run (`run_tests_vm.rb`) or an AppImage build plus its smoke test.
 
-### Undoing a fold toggle leaves the placeholder as text
-
-Opening a fold (`fold_toggle_at`) replaces the placeholder line with the body and
-deletes the fold's record. Undo inverts that change, so the placeholder line
-(`{{{ block  ⟨3 lines⟩`) comes back as ordinary text, with no fold record to expand
-it: saving then writes the placeholder into the file. The same for undoing a close.
-Fix: an undo step that opens or closes a fold restores or removes the fold record too
-(or folding isn't an undo step at all, since it doesn't change the file).
-
 ### Remove unused code: legacy tests.rb, unbound actions
 
 Tier A is done. Left: delete the legacy in-editor test runner `tests.rb` (tier B), prune
@@ -553,6 +544,10 @@ next to an encrypted file.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Undoing a fold toggle keeps the fold** (2026-11-29, uncommitted): undoing an open
+  left the placeholder line as plain text, which a save then wrote into the file.
+  Fold steps remember their fold (`@fold_steps`), and undo / redo add or remove the
+  fold record with the text. Tests in `tests/test_fold.rb`.
 - **Change log per file, step 2: crash recovery** (2026-11-29, `42dc4a8`):
   `lib/vimamsa/buffer_history.rb`. Every change, undo, redo and save is logged to the
   file's history; a file opened with unsaved changes in its history offers Load /

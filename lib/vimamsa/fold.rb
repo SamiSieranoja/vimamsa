@@ -7,9 +7,10 @@ module Vimamsa
 # string and stashed in @folds; the block is replaced by a single placeholder
 # line. Opening re-inserts the stashed text verbatim. Because the folded text is
 # no longer in the buffer string, every path that serialises the buffer to disk
-# (Buffer#write_contents_to_file, Buffer#autosave) routes through
+# (Buffer#write_contents_to_file, the edit history) routes through
 # #content_for_disk, which re-inflates folds so the file on disk always holds the
-# fully expanded text.
+# fully expanded text. Closing or opening a fold is an undo step, which keeps
+# its fold record (@fold_steps) so undo and redo restore the fold, not just text.
 #
 # Known v1 limitations (inherent to the extract & stash approach): folded text is
 # absent from in-buffer search / replace / LSP while closed, and per-fold state
@@ -30,6 +31,9 @@ class Buffer < String
     @folds ||= []
     @fold_anchors ||= {}
     @fold_next_id ||= 0
+    # The undo steps that closed or opened a fold: step (ChangeSet) =>
+    # [:close | :open, FoldRecord]
+    @fold_steps ||= {}.compare_by_identity
   end
 
   # Drop all fold state. Called whenever the buffer content is replaced
@@ -39,6 +43,7 @@ class Buffer < String
     @folds = []
     @fold_anchors = {}
     @fold_next_id = 0
+    @fold_steps = {}.compare_by_identity
   end
 
   def _fold_placeholder(label, nlines)
@@ -158,12 +163,14 @@ class Buffer < String
 
     # One change, so the buffer is never without its final newline in between
     new_undo_group
-    history_fold_change { add_change(ChangeSet.replace(block_begin, body, placeholder)) }
+    cs = history_fold_change { add_change(ChangeSet.replace(block_begin, body, placeholder)) }
     new_undo_group
 
     anchor_id = (@fold_next_id += 1)
     @fold_anchors[anchor_id] = block_begin
-    @folds << FoldRecord.new(anchor_id, label, body, nlines)
+    rec = FoldRecord.new(anchor_id, label, body, nlines)
+    @folds << rec
+    @fold_steps[cs] = [:close, rec] if cs
 
     set_pos(block_begin)
   end
@@ -181,12 +188,41 @@ class Buffer < String
     ph_len = line_end - pos + 1          # placeholder line incl. its \n
 
     new_undo_group
-    history_fold_change { add_change(ChangeSet.replace(pos, self[pos, ph_len], rec.body)) }
+    cs = history_fold_change { add_change(ChangeSet.replace(pos, self[pos, ph_len], rec.body)) }
     new_undo_group
 
     @folds.delete(rec)
     @fold_anchors.delete(anchor_id)
+    @fold_steps[cs] = [:open, rec] if cs
     set_pos(pos)
+  end
+
+  # Undo and redo of a step that closed or opened a fold: the text change alone
+  # would leave the placeholder line as plain text (undoing an open) or a fold
+  # record without its placeholder (undoing a close), so the record follows.
+  # The placeholder and the block both start where the step's change does.
+  def fold_step_undone(cs)
+    kind, rec = (@fold_steps || {})[cs]
+    return if kind.nil?
+    kind == :close ? fold_record_remove(rec) : fold_record_add(rec, cs.first_pos)
+  end
+
+  def fold_step_redone(cs)
+    kind, rec = (@fold_steps || {})[cs]
+    return if kind.nil?
+    kind == :close ? fold_record_add(rec, cs.first_pos) : fold_record_remove(rec)
+  end
+
+  def fold_record_add(rec, pos)
+    _fold_state
+    @folds << rec unless @folds.include?(rec)
+    @fold_anchors[rec.anchor_id] = pos
+  end
+
+  def fold_record_remove(rec)
+    _fold_state
+    @folds.delete(rec)
+    @fold_anchors.delete(rec.anchor_id)
   end
 
   # The buffer text with every closed fold re-inflated to its original block.

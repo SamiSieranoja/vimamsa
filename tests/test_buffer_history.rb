@@ -184,8 +184,10 @@ class TestBufferHistory < VmaTest
     assert_eq "A" + text, log_of(path).restore[:text]
     b.undo # undoes opening the fold: nothing changes on disk
     assert_eq "A" + text, log_of(path).restore[:text]
-    # (the buffer itself then has the fold's placeholder as plain text: undoing
-    # a fold toggle doesn't restore the fold, a separate bug in TODO.md)
+    assert_eq "A" + text, b.content_for_disk, "the fold is a fold again"
+    b.undo # the insert
+    assert_eq text, log_of(path).restore[:text]
+    assert_eq text, b.content_for_disk
   ensure
     cnf.fold.start_closed = saved
     teardown_history

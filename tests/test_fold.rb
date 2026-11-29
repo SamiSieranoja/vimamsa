@@ -108,4 +108,58 @@ class TestFold < VmaTest
     keys("enter")               # open outer
     assert_buf nested
   end
+  # Undoing an open closes the fold again, as a fold: the placeholder must not
+  # become plain text (it would be saved into the file)
+  def test_undo_reverses_open
+    seed(BLOCK)
+    keys("enter")                # close
+    keys("enter")                # open
+    assert_buf BLOCK
+    act "undo.last"              # the fold is closed again
+    assert_buf COLLAPSED
+    assert_eq BLOCK, vma.buf.content_for_disk
+    keys("enter")                # and still opens like a fold
+    assert_buf BLOCK
+  end
+
+  def test_undo_of_close_drops_the_fold
+    seed(BLOCK)
+    keys("enter")                # close
+    act "undo.last"
+    assert_buf BLOCK
+    assert_eq BLOCK, vma.buf.content_for_disk, "no fold left to expand"
+    keys("enter")                # the {{{ line closes it again
+    assert_buf COLLAPSED
+  end
+
+  def test_redo_of_fold_steps
+    seed(BLOCK)
+    keys("enter")                # close
+    keys("enter")                # open
+    act "undo.last"              # closed
+    act "undo.last"              # open (the close undone)
+    assert_buf BLOCK
+    act "undo.redo"              # closed again
+    assert_buf COLLAPSED
+    assert_eq BLOCK, vma.buf.content_for_disk
+    act "undo.redo"              # open again
+    assert_buf BLOCK
+    assert_eq BLOCK, vma.buf.content_for_disk
+  end
+
+  # Saving after undoing an open writes the block, not the placeholder
+  def test_save_after_undoing_an_open
+    require "tmpdir"
+    Dir.mktmpdir do |d|
+      path = File.join(d, "f.txt")
+      File.write(path, BLOCK)
+      seed(BLOCK)
+      vma.buf.set_filename(path)
+      keys("enter")
+      keys("enter")
+      act "undo.last"
+      assert_eq true, vma.buf.save
+      assert_eq BLOCK, File.read(path)
+    end
+  end
 end
