@@ -105,7 +105,7 @@ retain(3, bold: nil)                # remove bold
 - **Merging neighbors** only joins operations with equal attributes.
 - `map_pos` and `each_edit` ignore attributes; `each_edit` gains them as a fourth
   value for the GTK tags.
-- `to_a` / `from_a` carry them, for the change log (`doc/history_log_plan.md`).
+- `to_a` / `from_a` carry them, for the edit history (`doc/done/history_log.md`).
 - A test compares the GTK tag ranges with the `RichText` runs after random edits, in
   the style of `test_random_edit`.
 

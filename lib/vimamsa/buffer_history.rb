@@ -21,20 +21,58 @@ module Vimamsa
 # the editor, and by the log ("drop").
 class Buffer
   # The HistoryLog of this buffer's file, or nil: no file, history off, a
-  # read-only page, or an encrypted file (not supported yet)
+  # read-only page. An encrypted file's history is encrypted with its key.
   def history
     return nil unless history_enabled?
     path = File.expand_path(@fname)
-    if @history_path != path
+    if @history_path != path || !@history_crypt.equal?(@crypt)
       @history_path = path
+      @history_crypt = @crypt
       @history_attached = false
-      @history = history_opted_out?(path) ? nil : HistoryLog.new(history_file_for(path), path: path)
+      @history = history_opted_out?(path) ? nil : HistoryLog.new(history_file_for(path), path: path, crypt: @crypt)
     end
     @history
   end
 
   def history_enabled?
-    !@fname.nil? && cnf.history.enabled? != false && !@crypt && !@read_only && !@history_failed
+    !@fname.nil? && cnf.history.enabled? != false && !@read_only && !@history_failed
+  end
+
+  # The file's text as saved on disk, decrypted for an encrypted file; nil if
+  # there's no file or it can't be read
+  def history_disk_text
+    return nil unless @fname && File.file?(@fname)
+    if @crypt && Encrypt.is_encrypted?(@fname)
+      content = read_file("", @fname)
+      header = content[0..10]
+      payload = content[11..]
+      header == Encrypt::HEADER_V1 ? @crypt.decrypt_v1(payload) : @crypt.decrypt_v2(payload)
+    else
+      read_file_with_format(@fname)[0]
+    end
+  rescue StandardError
+    nil
+  end
+
+  # The buffer was just set to be encrypted, or got a new password
+  # (Buffer#set_encrypted; old_crypt: its key before, nil if none): its history
+  # is written again with the new key, keeping the undo history, so no
+  # plaintext stays next to the file. One that can't be read is deleted.
+  def history_encryption_set(old_crypt = nil)
+    return if @fname.nil?
+    history_files_of(@fname).each do |f|
+      next unless File.exist?(f)
+      old = HistoryLog.new(f, path: File.expand_path(@fname), crypt: old_crypt)
+      old.rewrite_with(@crypt) || File.delete(f)
+    end
+    @history_path = nil
+  rescue SystemCallError => ex
+    message("Could not encrypt the edit history: #{ex.message}")
+  end
+
+  # Diffs are written to temp files: not for an encrypted buffer's text
+  def history_diff_allowed?
+    @crypt.nil?
   end
 
   def history_max_kb
@@ -144,7 +182,7 @@ class Buffer
     r = h.exist? && h.readable? ? h.restore : nil
     history_write do |hh|
       if r.nil?
-        saved = File.file?(@fname) ? (read_file_with_format(@fname)[0] rescue nil) : nil
+        saved = history_disk_text
         saved = nil unless saved.is_a?(String)
         hh.save(saved || "", stat: saved ? File.stat(@fname) : nil, max_kb: history_max_kb)
         base = saved || ""
@@ -332,6 +370,7 @@ class Buffer
                  "diff_btn" => { :label => "Review diff", :type => :button },
                  "discard_btn" => { :label => "Discard", :type => :button } }
              end
+    inputs.delete("diff_btn") unless history_diff_allowed?
     title = if changed
               "Unsaved changes to #{name} were found in its edit history (the editor didn't stop normally), and the file was changed outside the editor since. Keep the file as it is (your changes stay in the undo history), or load your changes over it?"
             else

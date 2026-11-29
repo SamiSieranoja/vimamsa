@@ -444,18 +444,9 @@ Every edit is a `ChangeSet` (`doc/done/changesets.md`). Not done yet:
 applies after `a` with the same intent (if `a` inserts at 2 and `b` deletes at 8, `b′`
 deletes at 8 + the inserted length). Needed for multiple cursors, and for changes
 computed against an older text: LSP edits that arrive after more typing, unsaved edits
-replayed over an outside change (`doc/history_log_plan.md`). Property test:
+replayed over an outside change (`doc/done/history_log.md`). Property test:
 `apply(b′, apply(a, doc)) == apply(a′, apply(b, doc))`. Attributes on operations are
 part of the WYSIWYG item.
-
-### Change log per file: undo across restarts, crash recovery
-
-One history file per file, next to it (`.vimamsa/` in its folder): the text at the
-last save (base copy) plus every change, kept over saves, limited by settings (100 KB
-of records per file by default). It replaces the `_vma_autosave` sidecar and gives
-undo and redo after a restart, crash recovery, and history that survives outside
-changes (the change becomes one undo step). Includes review items 3 and 4 (`doc/code_review_report.md`).
-Plan: `doc/history_log_plan.md`.
 
 ### Performance: line ends and UTF-8 indexing in large files
 
@@ -511,6 +502,14 @@ Constraints:
   `doc/done/appimage.md`.
 - Check each port with a full VM run (`run_tests_vm.rb`) or an AppImage build plus its smoke test.
 
+### Edit history: find a renamed file's history
+
+A file renamed or moved outside the editor starts a new history (the history is next
+to the old name, or keyed by the old path in the data dir). On open, a file with no
+history could look for one whose last save has the same SHA-256 (the folder's
+`.vimamsa/`, and the data dir) and take it over (`HistoryLog#retarget`).
+`doc/done/history_log.md`.
+
 ### Remove unused code: legacy tests.rb, unbound actions
 
 Tier A is done. Left: delete the legacy in-editor test runner `tests.rb` (tier B), prune
@@ -531,19 +530,16 @@ it install and run on a fresh Ubuntu?" isn't tested any more. VirtualBox snapsho
 (`clean`, `provisioned`) and a `VM_RESET` mode in `run_tests_vm.rb` fix that, and give
 clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
-### Encrypted buffers: edit history
-
-Encrypted buffers have no edit history yet, so no crash recovery (there's no autosave
-any more). `HistoryLog` already encrypts with the buffer's key; the editor side
-(`buffer_history.rb`) needs to pass the buffer's `Encrypt`, and to compare the file
-with its saves by its decrypted text. Step 6 of `doc/history_log_plan.md`. Old
-`.<name>_vma_autosave` files from before the 2026-11-29 fix may still hold plaintext
-next to an encrypted file.
-
 ## DONE
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Change log per file, step 6: encrypted files** (2026-11-29, uncommitted): an
+  encrypted file's history is encrypted with its key and compared by its decrypted
+  text; encrypting a file (or a new password) re-encrypts its history, keeping undo;
+  recovery and undo after a restart work for encrypted files; no "Review diff" for
+  them. The change log plan is finished (`doc/done/history_log.md`). Tests in
+  `tests/test_buffer_history.rb`.
 - **Change log per file, step 5: clear, opt out, renames, cleanup** (2026-11-29,
   `3cae710`): Edit ▸ Clear edit history of this file; a `.vimamsa/nohistory` file
   (or `undo.history.off_here`) turns history off for a folder; `history_file_renamed`
@@ -616,7 +612,7 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
   wakes up; the check and the write run on the main loop, through `write_file_safely`
   (a failed write keeps the previous snapshot). `@last_autosave` is the edit time of
   the text written, not when the write finished. Item 4 of `doc/code_review_report.md`
-  (the full fix is `doc/history_log_plan.md`). Tests in `tests/test_autosave.rb`.
+  (the full fix is `doc/done/history_log.md`). Tests in `tests/test_autosave.rb`.
 - **Saving reports failure; no truncated files** (2026-11-29, `3f4fcb9`): the file is
   written on the main thread (`Buffer#write_contents_to_file`), into a temp file renamed
   over the target (in place for hard links, files of other users, unwritable dirs;

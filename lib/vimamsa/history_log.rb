@@ -116,6 +116,20 @@ module Vimamsa
       append({ "k" => "redo", "t" => time.to_f })
     end
 
+    # Write the whole history again with crypt (an Encrypt, or nil for none):
+    # a file's history after the file was set to be encrypted. Read with the
+    # current key, so the undo history is kept. false if it can't be read.
+    def rewrite_with(crypt)
+      return false unless exist? && readable?
+      parsed = read
+      base = parsed[:base]
+      recs = parsed[:records].dup
+      @crypt = crypt
+      @cache = nil
+      write_all(base, recs)
+      true
+    end
+
     # Move the history to new_file, as the history of path (the file was renamed
     # or moved). Only the header (never encrypted) is rewritten; the other blocks
     # are copied as they are, so no key is needed.

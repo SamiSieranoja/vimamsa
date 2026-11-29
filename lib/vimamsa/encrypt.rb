@@ -46,6 +46,7 @@ class Encrypt
       str = (header == HEADER_V1) ? crypt.decrypt_v1(payload) : crypt.decrypt_v2(payload)
       bu = create_new_buffer(str)
       bu.init_encrypted(crypt: crypt, filename: fn, encrypted: payload)
+      bu.check_history_recovery unless vma_test_mode?
     rescue OpenSSL::Cipher::CipherError => e
       decrypt_dialog(filename: fn, wrong_pass: true)
     end

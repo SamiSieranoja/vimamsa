@@ -302,7 +302,9 @@ class Buffer < String
   end
 
   def set_encrypted(password)
+    old = @crypt
     @crypt = Encrypt.new(password)
+    history_encryption_set(old)
     message("Set buffer encrypted")
   end
 
@@ -661,7 +663,11 @@ class Buffer < String
     @crypt = crypt
     @encrypted_str = encrypted
     set_filename(filename)
+    remember_disk_state
     gui_set_buffer_contents(@id, self.to_s)
+    if File.exist?(autosave_path.to_s)
+      message("Warning: #{autosave_path} is an autosave file of an older version and holds this file's text unencrypted. Delete it if it isn't needed.")
+    end
   end
 
   def set_content(str)
@@ -1963,6 +1969,7 @@ class Buffer < String
       },
       :callback => proc { |x| overwrite_changed_callback(x) },
     }
+    params["inputs"].delete("diff_btn") unless history_diff_allowed?
     PopupFormGenerator.new(params).run
   end
 

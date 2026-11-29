@@ -592,4 +592,79 @@ class TestBufferHistory < VmaTest
   ensure
     teardown_history
   end
+  # ── encrypted files ──
+
+  # Open an encrypted file as Encrypt.open does (without the password dialog)
+  def open_encrypted(path, password)
+    content = File.read(path)
+    crypt = Encrypt.new(password)
+    b = Buffer.new(crypt.decrypt_v2(content[11..]))
+    b.init_encrypted(crypt: crypt, filename: path, encrypted: content[11..])
+    b
+  end
+
+  def test_encrypted_file_history
+    setup_history
+    path = file("secret one\n")
+    b = open_buf(path)
+    b.set_encrypted("pw")
+    b.add_change(ChangeSet.insert(0, "top "))
+    assert_eq true, b.save
+    assert !File.read(path).include?("secret"), "the file is encrypted"
+    b.new_undo_group
+    b.add_change(ChangeSet.insert(0, "unsaved "))
+    raw = File.binread(hist_path(path))
+    assert !raw.include?("secret") && !raw.include?("unsaved") && !raw.include?("top"),
+           "no plaintext in the history"
+    # after a crash: the unsaved change is offered, with the right password
+    b2 = open_encrypted(path, "pw")
+    shown = popup_during { b2.check_history_recovery }
+    assert shown, "recovery offered"
+    assert !shown["inputs"].key?("diff_btn"), "no diff (it would write plaintext to a temp file)"
+    b2.history_recovery_callback({ "yes_btn" => "submit" })
+    assert_eq "unsaved top secret one\n", b2.to_s
+    b2.undo
+    b2.undo
+    assert_eq "secret one\n", b2.to_s, "undo through the encrypted history"
+  ensure
+    teardown_history
+  end
+
+  # Encrypting a file whose history is plaintext: the history is encrypted
+  # too, and keeps its steps
+  def test_plaintext_history_encrypted_with_the_file
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "plain words "))
+    b.save
+    assert File.binread(hist_path(path)).include?("plain words"), "plaintext before"
+    b.set_encrypted("pw")
+    assert !File.binread(hist_path(path)).include?("plain words"), "encrypted after"
+    b.save
+    b2 = open_encrypted(path, "pw")
+    popup_during { b2.check_history_recovery }
+    b2.undo
+    assert_eq "abc\n", b2.to_s, "the steps from before encrypting are kept"
+  ensure
+    teardown_history
+  end
+
+  def test_new_password_keeps_the_history
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.set_encrypted("one")
+    b.add_change(ChangeSet.insert(0, "x"))
+    b.save
+    b.set_encrypted("two")
+    b.save
+    assert_eq nil, HistoryLog.new(hist_path(path), crypt: Encrypt.new("one")).restore, "the old password doesn't open it"
+    b2 = open_encrypted(path, "two")
+    popup_during { b2.check_history_recovery }
+    b2.undo
+    assert_eq "abc\n", b2.to_s
+  ensure
+    teardown_history
+  end
 end
