@@ -490,7 +490,7 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Changesets, step 5: no more delta arrays** (2026-11-29, uncommitted): every call site
+- **Changesets, step 5: no more delta arrays** (2026-11-29, `268865a`): every call site
   builds a changeset (`add_change`, `delete_chars`, `insert_chars`); fold and unfold, reload
   from disk and `update_content` are one changeset each; LSP gets one change per edit.
   `add_delta`, `run_delta`, `INSERT` / `DELETE` and the dead btree code are removed.
