@@ -553,7 +553,7 @@ next to an encrypted file.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Change log per file, step 2: crash recovery** (2026-11-29, uncommitted):
+- **Change log per file, step 2: crash recovery** (2026-11-29, `42dc4a8`):
   `lib/vimamsa/buffer_history.rb`. Every change, undo, redo and save is logged to the
   file's history; a file opened with unsaved changes in its history offers Load /
   Review diff / Discard. The `_vma_autosave` writer is removed (old autosave files are
