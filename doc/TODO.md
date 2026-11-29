@@ -544,7 +544,7 @@ next to an encrypted file.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Undoing a fold toggle keeps the fold** (2026-11-29, uncommitted): undoing an open
+- **Undoing a fold toggle keeps the fold** (2026-11-29, `e42d5c1`): undoing an open
   left the placeholder line as plain text, which a save then wrote into the file.
   Fold steps remember their fold (`@fold_steps`), and undo / redo add or remove the
   fold record with the text. Tests in `tests/test_fold.rb`.
