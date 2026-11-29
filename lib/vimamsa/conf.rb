@@ -184,6 +184,12 @@ cnf.undo.group_threshold = 1.8 # seconds of inactivity before starting a new und
 # starts a new undo step, so a long session can be undone in parts.
 cnf.undo.insert_one_step = false
 
+# Edit history (buffer_history.rb, history_log.rb): every change is logged to a
+# history file, so unsaved changes survive a crash
+cnf.history.enabled = true
+cnf.history.location = "beside"  # "beside": <folder>/.vimamsa/<name>.hist; "data_dir": the data dir
+cnf.history.max_kb = 100         # per file; the oldest undo steps go first; 0 or nil: no limit
+
 cnf.paste.cursor_at_start = false
 
 # Drag selected text with the mouse to move it. Pressing inside the selection

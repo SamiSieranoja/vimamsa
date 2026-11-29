@@ -89,6 +89,7 @@ require "vimamsa/hyper_plain_text"
 
 require "vimamsa/ack"
 require "vimamsa/buffer"
+require "vimamsa/buffer_history"
 require "vimamsa/buffer_cursor"
 require "vimamsa/buffer_changetext"
 require "vimamsa/text_objects"

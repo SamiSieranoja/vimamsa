@@ -1,0 +1,251 @@
+require "tmpdir"
+require "fileutils"
+
+# The editor's use of the edit history (buffer_history.rb): changes, undo,
+# redo and saves are logged to <folder>/.vimamsa/<name>.hist, and a file
+# opened with unsaved changes in its history offers to load them. A "restart"
+# is a second Buffer on the same file, opened while the first one's edits are
+# unsaved (what a crash leaves behind).
+class TestBufferHistory < VmaTest
+  def setup_history
+    @saved_cnf = [cnf.history.enabled!, cnf.history.location!, cnf.history.max_kb!]
+    cnf.history.enabled = true
+    cnf.history.location = "beside"
+    cnf.history.max_kb = 100
+    @dir = Dir.mktmpdir("vma_bufhist")
+  end
+
+  def teardown_history
+    cnf.history.enabled, cnf.history.location, cnf.history.max_kb = @saved_cnf if @saved_cnf
+    FileUtils.remove_entry(@dir, true) if @dir
+  end
+
+  def file(text, name = "note.txt")
+    path = File.join(@dir, name)
+    File.write(path, text)
+    path
+  end
+
+  def open_buf(path)
+    Buffer.new(read_file_with_format(path)[0], path)
+  end
+
+  def hist_path(path) = File.join(File.dirname(path), ".vimamsa", "#{File.basename(path)}.hist")
+
+  def log_of(path) = HistoryLog.new(hist_path(path))
+
+  # Run block with the popup stubbed: returns the params it would have shown
+  # (nil if none)
+  def popup_during
+    shown = nil
+    orig = PopupFormGenerator.instance_method(:run)
+    PopupFormGenerator.send(:define_method, :run) { |*_a| $vma_test_popup = @params rescue nil; self }
+    orig_init = PopupFormGenerator.instance_method(:initialize)
+    PopupFormGenerator.send(:define_method, :initialize) { |params = {}| shown = params; orig_init.bind(self).call(params) }
+    yield
+    shown
+  ensure
+    PopupFormGenerator.send(:define_method, :run, orig)
+    PopupFormGenerator.send(:define_method, :initialize, orig_init)
+  end
+
+  def test_unsaved_changes_offered_and_loaded
+    setup_history
+    path = file("one\ntwo\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "zero\n"))
+    b.new_undo_group
+    b.add_change(ChangeSet.replace(9, "two", "TWO"))
+    edited = b.to_s.dup
+    assert File.exist?(hist_path(path)), "history next to the file"
+    assert_eq "one\ntwo\n", File.read(path), "nothing saved"
+
+    b2 = open_buf(path)
+    shown = popup_during { b2.check_history_recovery }
+    assert shown, "recovery offered"
+    b2.history_recovery_callback({ "yes_btn" => "submit" })
+    assert_eq edited, b2.to_s
+    assert b2.unsaved_changes?, "loaded changes are unsaved"
+  ensure
+    teardown_history
+  end
+
+  def test_discard_keeps_the_file_and_the_steps
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(3, "D"))
+    b2 = open_buf(path)
+    popup_during { b2.check_history_recovery }
+    b2.history_recovery_callback({ "discard_btn" => "submit" })
+    assert_eq "abc\n", b2.to_s
+    r = log_of(path).restore
+    assert_eq "abc\n", r[:text]
+    assert_eq 0, r[:unsaved]
+    # the discarded change and the step back are both in the history
+    assert_eq 2, r[:undo].size
+    assert_eq "abcD\n", r[:undo].last.invert.apply(r[:text])
+    b3 = open_buf(path)
+    assert_eq nil, popup_during { b3.check_history_recovery }, "nothing to offer after discarding"
+  ensure
+    teardown_history
+  end
+
+  def test_save_leaves_nothing_to_recover
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "X"))
+    assert_eq true, b.save
+    r = log_of(path).restore
+    assert_eq "Xabc\n", r[:saved]
+    assert_eq 0, r[:unsaved]
+    assert_eq :same, log_of(path).file_state(path)
+    assert_eq nil, popup_during { open_buf(path).check_history_recovery }
+  ensure
+    teardown_history
+  end
+
+  def test_undo_and_redo_are_logged
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(3, "D"))
+    b.new_undo_group
+    b.add_change(ChangeSet.insert(4, "E"))
+    b.undo
+    assert_eq "abcD\n", b.to_s
+    assert_eq "abcD\n", log_of(path).restore[:text]
+    b.redo
+    assert_eq "abcDE\n", log_of(path).restore[:text]
+    b.undo
+    b.undo
+    assert_eq "abc\n", log_of(path).restore[:text]
+  ensure
+    teardown_history
+  end
+
+  # An undo group is one step in the log too, however many changes it has; a
+  # group whose changes cancel out leaves no step
+  def test_groups_are_steps
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.new_undo_group
+    ["x", "y", "z"].each_with_index { |c, i| b.add_change(ChangeSet.insert(i, c)) }
+    b.new_undo_group
+    r = log_of(path).restore
+    assert_eq "xyzabc\n", r[:text]
+    assert_eq 1, r[:undo].size
+    b.add_change(ChangeSet.insert(0, "Q"))
+    b.add_change(ChangeSet.delete(0, "Q"))
+    b.new_undo_group
+    r = log_of(path).restore
+    assert_eq "xyzabc\n", r[:text]
+    assert_eq 1, r[:undo].size, "the cancelled group was dropped"
+    b.undo
+    assert_eq "abc\n", log_of(path).restore[:text]
+  ensure
+    teardown_history
+  end
+
+  # With a fold closed the buffer isn't the file; the log follows the file
+  def test_folds
+    setup_history
+    saved = cnf.fold.start_closed?
+    cnf.fold.start_closed = true
+    text = "top\n{{{ block\ninside\n}}}\nend\n"
+    path = file(text)
+    b = open_buf(path)
+    assert b.to_s != text, "the fold is closed"
+    b.add_change(ChangeSet.insert(0, "new "))
+    assert_eq "new " + text, log_of(path).restore[:text]
+    b.add_change(ChangeSet.insert(b.to_s.size - 1, "!"))
+    assert_eq b.content_for_disk, log_of(path).restore[:text]
+  ensure
+    cnf.fold.start_closed = saved
+    teardown_history
+  end
+
+  # Opening and closing a fold is an undo step in the editor and an empty one
+  # in the log, so undo stays in step with it
+  def test_fold_toggle_and_undo
+    setup_history
+    saved = cnf.fold.start_closed?
+    cnf.fold.start_closed = true
+    text = "top\n{{{ block\ninside\n}}}\nend\n"
+    path = file(text)
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "A"))
+    b.new_undo_group
+    b.fold_toggle_at(1) # open
+    b.new_undo_group
+    assert_eq "A" + text, b.to_s, "the fold is open"
+    assert_eq "A" + text, log_of(path).restore[:text]
+    b.undo # undoes opening the fold: nothing changes on disk
+    assert_eq "A" + text, log_of(path).restore[:text]
+    # (the buffer itself then has the fold's placeholder as plain text: undoing
+    # a fold toggle doesn't restore the fold, a separate bug in TODO.md)
+  ensure
+    cnf.fold.start_closed = saved
+    teardown_history
+  end
+
+  def test_git_exclude
+    setup_history
+    FileUtils.mkdir_p(File.join(@dir, ".git", "info"))
+    $history_git_excluded = nil
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    ex = File.read(File.join(@dir, ".git", "info", "exclude"))
+    assert ex.lines.map(&:strip).include?(".vimamsa/"), ex
+  ensure
+    teardown_history
+  end
+
+  def test_history_off
+    setup_history
+    cnf.history.enabled = false
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    assert !File.exist?(File.join(@dir, ".vimamsa"))
+  ensure
+    teardown_history
+  end
+
+  # The history can't be written: editing goes on, history is off for the buffer
+  def test_unwritable_history
+    setup_history
+    path = file("abc\n")
+    File.write(File.join(@dir, ".vimamsa"), "a file, not a directory")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    b.add_change(ChangeSet.insert(0, "y"))
+    assert_eq "yxabc\n", b.to_s
+    assert !b.history_enabled?
+  ensure
+    teardown_history
+  end
+
+  # A buffer with changes made before the log was attached, then undone past
+  # that point: the log notices and logs the difference as an outside change
+  def test_undo_past_the_attach_point
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    cnf.history.enabled = false
+    b.add_change(ChangeSet.insert(0, "1")) # not logged
+    b.new_undo_group
+    cnf.history.enabled = true
+    b.add_change(ChangeSet.insert(0, "2")) # attaches, logged
+    b.undo
+    b.undo                                  # a step the log doesn't have
+    assert_eq "abc\n", b.to_s
+    b.add_change(ChangeSet.insert(0, "3"))
+    assert_eq "3abc\n", log_of(path).restore[:text]
+  ensure
+    teardown_history
+  end
+end

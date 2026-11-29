@@ -43,12 +43,10 @@ class Buffer < String
 
     @last_save = @last_asked_from_user = @file_last_cheked = Time.now
     @t_modified = @last_save
-    @last_autosave = @last_save
-    @autosave_thread = nil
-    # Set when a buffer is loaded via session restore: its autosave file is not
-    # checked at load time (that path bypasses check_autosave_load), so defer
-    # the check until the user first switches to the buffer. See
-    # check_session_restore and BufferList#set_current_buffer.
+    # Set when a buffer is loaded via session restore: its old autosave file and
+    # its edit history are not checked at load time, so defer the checks until
+    # the user first switches to the buffer. See check_session_restore and
+    # BufferList#set_current_buffer.
     @needs_autosave_check = false
 
     @crypt = nil
@@ -71,7 +69,6 @@ class Buffer < String
     if cnf.lsp.enabled?
       init_lsp
     end
-    start_autosave_timer
     return self
   end
 
@@ -549,12 +546,12 @@ class Buffer < String
     a != b && self[a...b].to_s.end_with?("\n") ? b : a
   end
 
-  # The changeset that turns the buffer contents into newstr. Diffs by line,
+  # The changeset that turns oldstr (the buffer contents) into newstr. Diffs by line,
   # then by char inside each changed hunk, so positions on lines that were
   # only partly edited map precisely.
-  def diff_changeset(newstr)
+  def diff_changeset(newstr, oldstr = self.to_s)
     cs = ChangeSet.new
-    for (op, a, b) in myers_diff(self.lines, newstr.lines, 1000)
+    for (op, a, b) in myers_diff(oldstr.lines, newstr.lines, 1000)
       if op == :eq
         cs.retain(a.sum(&:size))
         next
@@ -663,6 +660,7 @@ class Buffer < String
   end
 
   def set_content(str)
+    history_detach
     @encrypted_str = nil
     @gui_update_highlight = true
     @ftype = nil
@@ -834,7 +832,12 @@ class Buffer < String
   def new_undo_group
     if @current_group.any?
       cs = ChangeSet.compose_all(@current_group)
-      @edit_history << cs unless cs.empty?
+      if cs.empty?
+        history_group_dropped
+      else
+        @edit_history << cs
+        history_group_closed
+      end
       @current_group = []
     end
   end
@@ -847,14 +850,17 @@ class Buffer < String
     cs = @edit_history.pop
     @redo_stack << cs
     apply_changeset(cs.invert)
+    history_undone(@edit_history.size)
     set_pos(cs.first_pos || 0)
     calculate_line_and_column_pos
   end
 
   def redo()
     return if @redo_stack.empty?
+    logged = history_redo_logged?
     cs = @redo_stack.pop
     apply_changeset(cs)
+    history_redone(logged)
     @edit_history << cs
     set_pos(cs.first_pos || 0)
     calculate_line_and_column_pos
@@ -1955,45 +1961,14 @@ class Buffer < String
     return false
   end
 
-  AUTOSAVE_INTERVAL = 5 # seconds between autosave checks
-
+  # The autosave file of earlier versions (`.<name>_vma_autosave`, next to the
+  # file). They no longer write it (the edit history keeps unsaved changes), but
+  # one left from before is still offered when the file is opened.
   def autosave_path
     return nil if @fname.nil?
     dir = File.dirname(@fname)
     base = File.basename(@fname)
     File.join(dir, ".#{base}_vma_autosave")
-  end
-
-  # Runs on the main thread (see start_autosave_timer), so no edit can come in
-  # between taking the text and writing it. @last_autosave is the edit time
-  # of the text that was written, not the time the write finished: an edit
-  # made after the text was taken is newer and gets the next autosave.
-  def autosave
-    return if @fname.nil?
-    # The sidecar would hold the decrypted text in plain next to the encrypted
-    # file. Skip it until autosave writes the encrypted format.
-    return if @crypt
-    return if @t_modified <= @last_autosave
-    stamp = @t_modified
-    apath = autosave_path
-    contents = content_for_disk   # re-inflate closed folds (fold.rb)
-    # Temp file + rename: a failed write leaves the previous snapshot whole
-    write_file_safely(apath, contents.b)
-    @last_autosave = stamp
-    debug "autosaved to #{apath}"
-  rescue SystemCallError, IOError => ex
-    debug "autosave failed: #{ex}"
-  end
-
-  # The timer only wakes up; the check and the write run on the GTK main loop,
-  # in order with edits, saves and the deletion of the sidecar.
-  def start_autosave_timer
-    @autosave_thread = Thread.new {
-      loop do
-        sleep AUTOSAVE_INTERVAL
-        GLib::Idle.add { autosave; false }
-      end
-    }
   end
 
   def delete_autosave_file
@@ -2011,6 +1986,7 @@ class Buffer < String
     return unless @needs_autosave_check
     @needs_autosave_check = false
     check_autosave_load
+    check_history_recovery
   end
 
   def check_autosave_load
@@ -2078,6 +2054,7 @@ class Buffer < String
     @last_save = Time.now
     refresh_title
     message("Saved #{@fname}")
+    history_saved
     delete_autosave_file
     hook.call(:file_saved, self)
     true

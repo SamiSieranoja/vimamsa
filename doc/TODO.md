@@ -511,6 +511,15 @@ Constraints:
   `doc/done/appimage.md`.
 - Check each port with a full VM run (`run_tests_vm.rb`) or an AppImage build plus its smoke test.
 
+### Undoing a fold toggle leaves the placeholder as text
+
+Opening a fold (`fold_toggle_at`) replaces the placeholder line with the body and
+deletes the fold's record. Undo inverts that change, so the placeholder line
+(`{{{ block  ⟨3 lines⟩`) comes back as ordinary text, with no fold record to expand
+it: saving then writes the placeholder into the file. The same for undoing a close.
+Fix: an undo step that opens or closes a fold restores or removes the fold record too
+(or folding isn't an undo step at all, since it doesn't change the file).
+
 ### Remove unused code: legacy tests.rb, unbound actions
 
 Tier A is done. Left: delete the legacy in-editor test runner `tests.rb` (tier B), prune
@@ -531,18 +540,25 @@ it install and run on a fresh Ubuntu?" isn't tested any more. VirtualBox snapsho
 (`clean`, `provisioned`) and a `VM_RESET` mode in `run_tests_vm.rb` fix that, and give
 clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
-### Encrypted buffers: autosave in the encrypted format
+### Encrypted buffers: edit history
 
-Autosave is skipped for encrypted buffers for now (see DONE), so they have no crash
-recovery. Write the sidecar through the same encryption as `Buffer#save`, decrypt it
-only for an unlocked buffer, and compare in memory (no plaintext temp file for the
-recovery diff). Sidecars written before the fix may still hold plaintext
-(`.<name>_vma_autosave` next to an encrypted file). Item 2 of `doc/code_review_report.md`.
+Encrypted buffers have no edit history yet, so no crash recovery (there's no autosave
+any more). `HistoryLog` already encrypts with the buffer's key; the editor side
+(`buffer_history.rb`) needs to pass the buffer's `Encrypt`, and to compare the file
+with its saves by its decrypted text. Step 6 of `doc/history_log_plan.md`. Old
+`.<name>_vma_autosave` files from before the 2026-11-29 fix may still hold plaintext
+next to an encrypted file.
 
 ## DONE
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Change log per file, step 2: crash recovery** (2026-11-29, uncommitted):
+  `lib/vimamsa/buffer_history.rb`. Every change, undo, redo and save is logged to the
+  file's history; a file opened with unsaved changes in its history offers Load /
+  Review diff / Discard. The `_vma_autosave` writer is removed (old autosave files are
+  still offered). `.vimamsa/` goes into `.git/info/exclude`. Settings ▸ Behavior has
+  the history settings. Tests in `tests/test_buffer_history.rb`.
 - **Change log per file, step 1: `HistoryLog`** (2026-11-29, `c04922c`):
   `lib/vimamsa/history_log.rb`, one history file per file, next to it in
   `<folder>/.vimamsa/<name>.hist` (or the data dir): blocks with CRC, anchors, a base

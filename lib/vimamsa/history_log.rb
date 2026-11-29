@@ -20,7 +20,10 @@ module Vimamsa
   #   header  JSON {"v":1, "path":…, "salt":…}; never encrypted
   #   base    the text at the last save, zlib-compressed
   #   record  JSON; its "k" is the kind:
-  #     edit      a new undo step (its changeset in "cs"); clears the redo stack
+  #     edit      a new undo step (its changeset in "cs"); clears the redo stack.
+  #               With "j", it joins the last step instead (the editor logs each
+  #               change at once and composes an undo step from several).
+  #     drop      the last step went away (its changes cancelled out)
   #     undo      the last undo step was undone
   #     redo      the last undone step was done again
   #     external  a change made outside the editor, as an undo step (like edit)
@@ -91,10 +94,18 @@ module Vimamsa
       h["salt"] ? !@crypt.nil? : @crypt.nil?
     end
 
-    # One undo step (or an outside change, kind :external)
-    def append_edit(changeset, kind: :edit, time: Time.now, cursor: nil)
+    # One undo step (or an outside change, kind :external). join: the change
+    # belongs to the last step (composed into it).
+    def append_edit(changeset, kind: :edit, join: false, time: Time.now, cursor: nil)
       raise ArgumentError, "a logged change needs its deleted text" unless changeset.complete?
-      append({ "k" => kind.to_s, "cs" => changeset.to_a, "t" => time.to_f, "c" => cursor })
+      h = { "k" => kind.to_s, "cs" => changeset.to_a, "t" => time.to_f, "c" => cursor }
+      h["j"] = true if join
+      append(h)
+    end
+
+    # The last undo step is gone (its changes cancelled each other out)
+    def append_drop(time: Time.now)
+      append({ "k" => "drop", "t" => time.to_f })
     end
 
     def append_undo(time: Time.now)
@@ -255,9 +266,21 @@ module Vimamsa
     def append(h)
       # no history yet (or one this key can't read): start one, without a base
       write_all(nil, []) if !exist? || !readable?
+      parsed = read # current, so the new record can be added to it
+      json = record_json(h)
       File.open(@file, "ab") do |io|
-        io.write(block(T_RECORD, record_json(h), key: write_key))
+        io.write(block(T_RECORD, json, key: write_key))
         io.flush
+      end
+      # Keep the cache instead of reading the whole file again on the next call
+      # (an append per keystroke)
+      rec = parse_record(json.dup)
+      if rec && parsed.equal?(@cache)
+        @cache[:records] << rec
+        st = File.stat(@file)
+        @cache_key = [st.size, st.mtime.to_r, st.ino]
+      else
+        @cache = nil
       end
     end
 
@@ -340,9 +363,16 @@ module Vimamsa
     def effect(r, undos, redos)
       case r[:k]
       when :edit, :external
-        undos << r[:cs]
+        if r[:j] && undos.any?
+          undos << undos.pop.compose(r[:cs])
+        else
+          undos << r[:cs]
+        end
         redos.clear
         r[:cs]
+      when :drop
+        undos.pop
+        nil
       when :undo
         cs = undos.pop
         redos << cs if cs

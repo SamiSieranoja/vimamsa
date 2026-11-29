@@ -180,6 +180,9 @@ end
 # ── Runner ───────────────────────────────────────────────────────────────────
 
 def run_vma_tests(*classes)
+  # No edit history in tests (it would write next to the files tests open, and
+  # offer recovery mid-run); tests/test_buffer_history.rb turns it on itself
+  cnf.history.enabled = false
   classes = ObjectSpace.each_object(Class)
                        .select { |c| c < VmaTest }
                        .sort_by(&:name) if classes.empty?

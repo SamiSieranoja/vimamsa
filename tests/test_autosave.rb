@@ -142,69 +142,15 @@ class TestAutosave < VmaTest
   ensure
     cleanup_dirs
   end
-  # Autosave a modified buffer and wait for its background write.
-  # Autosave a modified buffer (autosave writes before it returns)
-  def autosave_now(b, apath)
-    b.instance_variable_set(:@t_modified, Time.now + 1)
-    b.autosave
-  end
 
-  # An edit after an autosave gets the next one; the stamp is the edit time
-  # of the text written, not the time the write finished.
-  def test_edit_after_autosave_is_autosaved_next
+  # The edit history keeps unsaved changes now: edits write no autosave file
+  def test_no_autosave_file_written
     setup_dirs
     b, path, apath = make_backed_buffer("v1\n", "")
-    b.set_content("v2\n")
-    t = Time.now
-    b.instance_variable_set(:@t_modified, t)
-    b.autosave
-    assert_eq "v2\n", File.read(apath)
-    assert_eq t, b.instance_variable_get(:@last_autosave)
-    b.set_content("v3\n")
-    b.instance_variable_set(:@t_modified, t + 0.001)
-    b.autosave
-    assert_eq "v3\n", File.read(apath)
-  ensure
-    cleanup_dirs
-  end
-
-  # A failed write keeps the previous snapshot, and the edit is tried again
-  def test_failed_autosave_keeps_previous_snapshot
-    setup_dirs
-    b, path, apath = make_backed_buffer("v1\n", "old snapshot\n")
-    b.set_content("v2\n")
-    orig = File.singleton_class.instance_method(:rename)
-    File.singleton_class.send(:define_method, :rename) { |*_a| raise Errno::ENOSPC }
-    begin
-      autosave_now(b, apath)
-    ensure
-      File.singleton_class.send(:define_method, :rename, orig)
-    end
-    assert_eq "old snapshot\n", File.read(apath)
-    assert_eq [".note.txt_vma_autosave", "note.txt"], Dir.children(File.dirname(path)).sort
-    b.autosave
-    assert_eq "v2\n", File.read(apath)
-  ensure
-    cleanup_dirs
-  end
-
-  def test_autosave_writes_sidecar
-    setup_dirs
-    b, path, apath = make_backed_buffer("secret text\n", "")
     File.delete(apath)
-    autosave_now(b, apath)
-    assert(File.exist?(apath), "a plain buffer should be autosaved")
-  ensure
-    cleanup_dirs
-  end
-
-  def test_encrypted_buffer_not_autosaved
-    setup_dirs
-    b, path, apath = make_backed_buffer("secret text\n", "")
-    File.delete(apath)
-    b.set_encrypted("pass")
-    autosave_now(b, apath)
-    assert(!File.exist?(apath), "an encrypted buffer must not write a plaintext autosave")
+    b.insert_txt_at("x", 0)
+    assert !b.respond_to?(:autosave), "the autosave writer is gone"
+    assert !File.exist?(apath)
   ensure
     cleanup_dirs
   end

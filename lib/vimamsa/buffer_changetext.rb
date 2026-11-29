@@ -14,12 +14,14 @@ class Buffer < String
       return nil
     end
     @t_modified = Time.now
+    hist = history_before_change
     cs = apply_changeset(cs, auto_update_cpos)
     return nil if cs.nil?
     return cs if cs.empty?
 
     @edit_version += 1
     @redo_stack = []
+    @history_redo_unlogged = 0
 
     # cnf.undo.insert_one_step: no time-based steps inside an Insert session
     unless @macro_group_active || (cnf.undo.insert_one_step? && vma.kbd&.get_mode == :insert)
@@ -27,7 +29,9 @@ class Buffer < String
         new_undo_group
       end
     end
+    new_step = @current_group.empty?
     @current_group << cs
+    history_after_change(cs, new_step, hist)
     @last_delta_time = Time.now
     if self[-1] != "\n"
       add_change(ChangeSet.insert(self.size, "\n"))

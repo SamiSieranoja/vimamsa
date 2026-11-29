@@ -16,8 +16,9 @@
 - Saving and autosave write on the main thread, through `write_file_safely` (a temp
   file and a rename).
 
-Step 1 is done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`,
-`tests/test_history_log.rb`), not used by the editor yet. Act next on step 2.
+Steps 1 and 2 are done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`) and
+the editor's side (`lib/vimamsa/buffer_history.rb`): every change is logged, unsaved
+changes are offered after a crash, and the autosave file is gone. Act next on step 3.
 
 ## Goal
 
@@ -190,9 +191,33 @@ save, not extended.
    `file_state(file)` compares the file with the saves (`:same`, `:older`,
    `:changed`, `:missing`, `:unknown`), and `anchor_for(file)` names the matching
    save.
-2. Crash recovery from the log. Then remove the `_vma_autosave` sidecar and its
-   prompt (`check_autosave_load`); still read an existing old sidecar once, for
-   users who upgrade with one on disk.
+2. Done: crash recovery from the log (`buffer_history.rb`).
+   - Each change is logged as it's applied. The first change of an undo group
+     starts a step (an edit record), the rest join it (`"j"`), and a group whose
+     changes cancel out is dropped (a `drop` record), so the log's steps are the
+     editor's. Undo and redo are logged; saving adds an anchor and the base copy.
+   - **Attaching:** the first change after opening checks that the log ends with the
+     buffer's text; if not (no history yet, or the text changed some other way), the
+     difference is logged as an outside change. `set_content`, and undoing a step
+     from before the log was attached (`@history_floor`), detach it, so the next
+     change checks again. The same for redoing a step undone before attaching.
+   - **Folds:** with a fold closed, a change is logged as the difference in the text
+     on disk (`content_for_disk` before and after). Opening or closing a fold is an
+     empty step, so undo stays in step.
+   - **On open** (`check_history_recovery`, also for session-restored buffers when
+     first shown): unsaved changes in the history, with the file as last saved, give
+     the prompt Load / Review diff / Discard. Load puts them in the buffer, modified;
+     Discard logs the way back to the file as an outside change, so the discarded
+     changes are still in the history.
+   - In a git repository, `.vimamsa/` is added to `.git/info/exclude`.
+   - If the history file can't be written, history is turned off for that buffer
+     with a message, and editing goes on.
+   - The `_vma_autosave` writer is removed; an old autosave file is still offered.
+   - Settings (Settings ▸ Behavior): `cnf.history.enabled`, `.location`, `.max_kb`.
+     No history in tests unless a test turns it on.
+   - Not yet: encrypted buffers (step 6), and the prompt for a file changed outside
+     the editor (step 4: such a change is logged as an outside change on the next
+     edit, without asking).
 3. Undo and redo after a restart.
 4. Outside changes as an `:external` undo step; the check before saving (review
    item 3) uses the anchor.

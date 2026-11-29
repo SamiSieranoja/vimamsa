@@ -801,9 +801,12 @@ def do_open_file(filename)
   bu = load_buffer(filename)
   vma.buffers.set_current_buffer_by_id(bu.id)
   # The repo/working dir is full of *_vma_autosave files; prompting about them
-  # mid-test steals the keyboard. tests/test_autosave.rb calls
-  # check_autosave_load directly, so the prompt itself stays covered.
-  bu.check_autosave_load unless vma_test_mode?
+  # mid-test steals the keyboard. tests/test_autosave.rb and
+  # tests/test_buffer_history.rb call the checks directly.
+  unless vma_test_mode?
+    bu.check_autosave_load
+    bu.check_history_recovery
+  end
 end
 
 def open_new_file(filename, file_contents = "")

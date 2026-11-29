@@ -158,7 +158,7 @@ class Buffer < String
 
     # One change, so the buffer is never without its final newline in between
     new_undo_group
-    add_change(ChangeSet.replace(block_begin, body, placeholder))
+    history_fold_change { add_change(ChangeSet.replace(block_begin, body, placeholder)) }
     new_undo_group
 
     anchor_id = (@fold_next_id += 1)
@@ -181,7 +181,7 @@ class Buffer < String
     ph_len = line_end - pos + 1          # placeholder line incl. its \n
 
     new_undo_group
-    add_change(ChangeSet.replace(pos, self[pos, ph_len], rec.body))
+    history_fold_change { add_change(ChangeSet.replace(pos, self[pos, ph_len], rec.body)) }
     new_undo_group
 
     @folds.delete(rec)
