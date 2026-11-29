@@ -196,17 +196,78 @@ class Buffer
     nil
   end
 
+  # ── undo and redo after a restart ──
+
+  # Load the undo and redo stacks of the file's history into the buffer, when
+  # the history ends with the buffer's text (the file as last saved) and the
+  # buffer has no steps of its own yet. The steps are in disk positions
+  # (@history_disk_steps): with closed folds, undo opens the folds first
+  # (history_undo_prepare). Returns true when something was loaded.
+  def history_load_undo(r = nil)
+    h = history
+    return false if h.nil? || !h.exist? || !h.readable?
+    return false unless @edit_history.empty? && @current_group.empty? && @redo_stack.empty?
+    r ||= h.restore
+    return false if r.nil? || r[:text] != content_for_disk
+    @edit_history = r[:undo].dup
+    @redo_stack = r[:redo].dup
+    @history_disk_steps = {}.compare_by_identity
+    (@edit_history + @redo_stack).each { |cs| @history_disk_steps[cs] = true }
+    @history_disk_count = @edit_history.size # the loaded steps are the bottom ones
+    @history_floor = 0
+    @history_redo_unlogged = 0
+    @history_attached = true
+    @history_expanded = nil
+    history_git_exclude
+    @edit_history.any? || @redo_stack.any?
+  end
+
+  def history_disk_step?(cs)
+    !@history_disk_steps.nil? && @history_disk_steps.key?(cs)
+  end
+
+  # Before undoing cs: a loaded step is in disk positions, so with closed folds
+  # they're opened first (quietly: the text on disk doesn't change). Redoing
+  # back up to the loaded steps' top closes them again (history_redo_done).
+  def history_undo_prepare(cs)
+    return unless history_disk_step?(cs)
+    _fold_state
+    return if @folds.empty?
+    @history_expanded = fold_expand_all_quietly
+  end
+
+  # After redoing cs: back at the top of the loaded steps, the folds opened for
+  # undoing them close again, so the session's own steps redo on the text they
+  # were made on
+  def history_redo_done(cs)
+    return unless history_disk_step?(cs) && @history_expanded
+    return unless @edit_history.size == @history_disk_count.to_i
+    fold_collapse_again(@history_expanded)
+    @history_expanded = nil
+  end
+
+  # A new change below the top of the loaded steps (after undoing into them):
+  # the redo stack is gone, and the folds stay open
+  def history_change_made
+    @history_expanded = nil
+    @history_disk_count = [@history_disk_count.to_i, @edit_history.size].min if @history_disk_steps
+  end
+
   # ── crash recovery ──
 
   # When the file is opened: unsaved changes in its history, with the file as
   # it was saved, mean the editor didn't stop normally. Offer to load them.
+  # Otherwise load the undo history (history_load_undo).
   def check_history_recovery
     h = history
     return if h.nil? || !h.exist? || !h.readable?
     r = h.restore
-    return if r.nil? || r[:unsaved] == 0
+    return if r.nil?
     disk = content_for_disk
-    return if r[:text] == disk
+    if r[:unsaved] == 0 || r[:text] == disk
+      history_load_undo(r) if r[:text] == disk
+      return
+    end
     return unless h.file_state(@fname, content: disk) == :same
     @history_recovery = r
     title = "Unsaved changes to <b>#{CGI.escapeHTML(File.basename(@fname))}</b> were found in its edit history: the editor didn't stop normally. Load them?"
@@ -247,14 +308,21 @@ class Buffer
     @history_recovery = nil
     @history_suppress = true
     begin
-      revert_by_diff(r[:text])
+      _fold_state
+      if !@folds.empty? || (cnf.fold.start_closed? && r[:text] =~ FOLD_START_RE)
+        revert_by_replace(r[:text].dup) # folded text isn't in the buffer: a diff wouldn't line up
+      else
+        revert_by_diff(r[:text])
+      end
     ensure
       @history_suppress = false
     end
-    new_undo_group
-    @history_floor = @edit_history.size
-    @history_redo_unlogged = @redo_stack.size
-    @history_attached = true
+    # The undo history is the history's, which ends with the loaded text (the
+    # reload step itself isn't one)
+    @edit_history = []
+    @current_group = []
+    @redo_stack = []
+    history_load_undo(r)
     @t_modified = Time.now
     refresh_title
     message("Loaded the unsaved changes of #{File.basename(@fname)}")
@@ -271,6 +339,7 @@ class Buffer
       h.save(disk, stat: (File.stat(@fname) rescue nil), max_kb: history_max_kb)
     end
     @history_attached = false
+    history_load_undo
     message("Discarded the unsaved changes of #{File.basename(@fname)} (still in its edit history)")
   end
 end

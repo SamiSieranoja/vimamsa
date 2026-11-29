@@ -16,9 +16,10 @@
 - Saving and autosave write on the main thread, through `write_file_safely` (a temp
   file and a rename).
 
-Steps 1 and 2 are done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`) and
-the editor's side (`lib/vimamsa/buffer_history.rb`): every change is logged, unsaved
-changes are offered after a crash, and the autosave file is gone. Act next on step 3.
+Steps 1–3 are done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`) and the
+editor's side (`lib/vimamsa/buffer_history.rb`): every change is logged, unsaved
+changes are offered after a crash, the autosave file is gone, and undo and redo
+survive a restart. Act next on step 4.
 
 ## Goal
 
@@ -218,7 +219,20 @@ save, not extended.
    - Not yet: encrypted buffers (step 6), and the prompt for a file changed outside
      the editor (step 4: such a change is logged as an outside change on the next
      edit, without asking).
-3. Undo and redo after a restart.
+3. Done: undo and redo after a restart (`history_load_undo`).
+   - When a file is opened and its history ends with the file's text (nothing
+     unsaved, not changed outside), the history's undo and redo stacks become the
+     buffer's. Undo then goes back past any number of saves, up to the size limit.
+     After loading recovered changes, or discarding them, the same.
+   - **Folds:** the loaded steps are in disk positions; steps made after the restart
+     in buffer positions (with the folds as they were at the restart). Undoing a
+     loaded step with folds closed first opens them quietly
+     (`fold_expand_all_quietly`, no undo step: the text on disk doesn't change);
+     redoing back up to the top of the loaded steps closes them again
+     (`fold_collapse_again`), so the session's own steps redo on the text they were
+     made on. A new change while they're open keeps them open.
+   - Recovered changes are now loaded like `Buffer#revert` does (a replace when
+     folds are involved), not always as a diff.
 4. Outside changes as an `:external` undo step; the check before saving (review
    item 3) uses the anchor.
 5. The care items for history next to the file: clear history, the per-folder

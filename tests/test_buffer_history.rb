@@ -250,4 +250,150 @@ class TestBufferHistory < VmaTest
   ensure
     teardown_history
   end
+  # ── undo and redo after a restart ──
+
+  # A "restart": the file opened in a new buffer, as on startup
+  def reopen(path)
+    b = open_buf(path)
+    popup_during { b.check_history_recovery }
+    b
+  end
+
+  def test_undo_after_restart
+    setup_history
+    path = file("one\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(3, " two"))
+    b.save
+    b.new_undo_group
+    b.add_change(ChangeSet.insert(7, " three"))
+    b.save
+    b2 = reopen(path)
+    assert_eq "one two three\n", b2.to_s
+    b2.undo
+    assert_eq "one two\n", b2.to_s, "undo goes back past a save"
+    b2.undo
+    assert_eq "one\n", b2.to_s
+    b2.undo # nothing more
+    assert_eq "one\n", b2.to_s
+    b2.redo
+    b2.redo
+    assert_eq "one two three\n", b2.to_s
+    # the undos and redos are in the log too
+    b2.undo
+    assert_eq "one two\n", log_of(path).restore[:text]
+  ensure
+    teardown_history
+  end
+
+  def test_redo_after_restart
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(3, "D"))
+    b.new_undo_group
+    b.add_change(ChangeSet.insert(4, "E"))
+    b.undo
+    b.save
+    b2 = reopen(path)
+    assert_eq "abcD\n", b2.to_s
+    b2.redo
+    assert_eq "abcDE\n", b2.to_s
+  ensure
+    teardown_history
+  end
+
+  def test_restart_then_edit_and_undo
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "1"))
+    b.save
+    b2 = reopen(path)
+    b2.add_change(ChangeSet.insert(0, "2"))
+    b2.new_undo_group
+    b2.undo
+    b2.undo
+    assert_eq "abc\n", b2.to_s
+    assert_eq "abc\n", log_of(path).restore[:text]
+  ensure
+    teardown_history
+  end
+
+  def test_not_loaded_when_the_file_changed
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    b.save
+    File.write(path, "changed elsewhere\n")
+    b2 = reopen(path)
+    b2.undo
+    assert_eq "changed elsewhere\n", b2.to_s, "no steps loaded for another text"
+  ensure
+    teardown_history
+  end
+
+  # Recovered changes, then the older history, all undoable
+  def test_undo_through_recovered_changes
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "1"))
+    b.save
+    b.new_undo_group
+    b.add_change(ChangeSet.insert(0, "2")) # unsaved
+    b2 = open_buf(path)
+    popup_during { b2.check_history_recovery }
+    b2.history_recovery_callback({ "yes_btn" => "submit" })
+    assert_eq "21abc\n", b2.to_s
+    b2.undo
+    assert_eq "1abc\n", b2.to_s
+    b2.undo
+    assert_eq "abc\n", b2.to_s
+  ensure
+    teardown_history
+  end
+
+  # The loaded steps are in disk positions: undoing them with folds closed
+  # opens the folds first, and redoing back up closes them again, so steps made
+  # after the restart redo on the text they were made on
+  def test_undo_after_restart_with_folds
+    setup_history
+    saved = cnf.fold.start_closed?
+    cnf.fold.start_closed = true
+    text = "top\n{{{ block\ninside\n}}}\nend\n"
+    path = file(text)
+    b = open_buf(path)
+    b.fold_toggle_at(1)                                   # open
+    b.new_undo_group
+    i = b.to_s.index("inside")
+    b.add_change(ChangeSet.insert(i, "IN "))              # inside the fold's body
+    b.new_undo_group
+    b.add_change(ChangeSet.insert(b.to_s.size - 1, "!")) # after the fold
+    b.save
+    full = File.read(path)
+    assert_eq "top\n{{{ block\nIN inside\n}}}\nend!\n", full
+
+    b2 = reopen(path)
+    assert b2.to_s != full, "the fold is closed after the restart"
+    b2.add_change(ChangeSet.insert(0, ">"))              # a step of this session
+    b2.new_undo_group
+    session = b2.to_s.dup
+    b2.undo                                               # the session step
+    b2.undo                                               # "!" (loaded): opens the fold
+    assert_eq "top\n{{{ block\nIN inside\n}}}\nend\n", b2.content_for_disk
+    b2.undo                                               # "IN " (inside the fold)
+    assert_eq "top\n{{{ block\ninside\n}}}\nend\n", b2.content_for_disk
+    b2.redo
+    b2.redo                                               # back at the top: closes the fold
+    assert_eq full, b2.content_for_disk
+    b2.redo                                               # the session step
+    assert_eq session, b2.to_s
+    assert_eq ">" + full, b2.content_for_disk
+    assert_eq ">" + full, log_of(path).restore[:text]
+  ensure
+    cnf.fold.start_closed = saved
+    teardown_history
+  end
 end

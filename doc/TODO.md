@@ -544,6 +544,11 @@ next to an encrypted file.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Change log per file, step 3: undo and redo after a restart** (2026-11-29,
+  uncommitted): opening a file loads its history's undo and redo stacks
+  (`history_load_undo`), so undo goes back past saves and restarts. With folds closed,
+  undoing a loaded step opens them first and redoing back up closes them again.
+  Tests in `tests/test_buffer_history.rb`.
 - **Undoing a fold toggle keeps the fold** (2026-11-29, `e42d5c1`): undoing an open
   left the placeholder line as plain text, which a save then wrote into the file.
   Fold steps remember their fold (`@fold_steps`), and undo / redo add or remove the

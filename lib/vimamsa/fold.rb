@@ -213,6 +213,32 @@ class Buffer < String
     kind == :close ? fold_record_add(rec, cs.first_pos) : fold_record_remove(rec)
   end
 
+  # Open every closed fold without an undo step (the text on disk is the same),
+  # for undoing steps that are in disk positions (buffer_history.rb). Returns
+  # what fold_collapse_again needs to close them again: [rec, folded pos,
+  # expanded pos, placeholder] per fold.
+  def fold_expand_all_quietly
+    _fold_state
+    list = @folds.map { |r| [r, @fold_anchors[r.anchor_id]] }.reject { |_r, p| p.nil? }.sort_by { |_r, p| p }
+    shift = 0
+    out = list.map do |rec, pos|
+      line_end = self.index("\n", pos) || (self.size - 1)
+      ph = self[pos..line_end]
+      e = [rec, pos, pos + shift, ph]
+      shift += rec.body.size - ph.size
+      e
+    end
+    out.reverse_each { |rec, pos, _e, ph| apply_changeset(ChangeSet.replace(pos, ph, rec.body)) }
+    out.each { |rec, *_| fold_record_remove(rec) }
+    out
+  end
+
+  # Close the folds fold_expand_all_quietly opened, at the same places
+  def fold_collapse_again(list)
+    list.reverse_each { |rec, _pos, epos, ph| apply_changeset(ChangeSet.replace(epos, rec.body, ph)) }
+    list.each { |rec, pos, *_| fold_record_add(rec, pos) }
+  end
+
   def fold_record_add(rec, pos)
     _fold_state
     @folds << rec unless @folds.include?(rec)

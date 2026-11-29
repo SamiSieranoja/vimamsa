@@ -849,6 +849,7 @@ class Buffer < String
     return if @edit_history.empty?
     cs = @edit_history.pop
     @redo_stack << cs
+    history_undo_prepare(cs)
     apply_changeset(cs.invert)
     fold_step_undone(cs)
     history_undone(@edit_history.size)
@@ -864,6 +865,7 @@ class Buffer < String
     fold_step_redone(cs)
     history_redone(logged)
     @edit_history << cs
+    history_redo_done(cs)
     set_pos(cs.first_pos || 0)
     calculate_line_and_column_pos
   end

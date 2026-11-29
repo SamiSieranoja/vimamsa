@@ -22,6 +22,7 @@ class Buffer < String
     @edit_version += 1
     @redo_stack = []
     @history_redo_unlogged = 0
+    history_change_made
 
     # cnf.undo.insert_one_step: no time-based steps inside an Insert session
     unless @macro_group_active || (cnf.undo.insert_one_step? && vma.kbd&.get_mode == :insert)
