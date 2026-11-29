@@ -545,7 +545,7 @@ next to an encrypted file.
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
 - **Change log per file, step 4: outside changes; no overwriting them on save**
-  (2026-11-29, uncommitted): a file changed outside the editor (or put back to an older
+  (2026-11-29, `2c9f004`): a file changed outside the editor (or put back to an older
   save) is one undo step when opened, and its history is kept; a reload while open is
   an outside change and a save point. Saving over a file something else wrote since it
   was opened or saved asks first (Overwrite / Reload / Review diff). Tests in
