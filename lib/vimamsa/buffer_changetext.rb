@@ -141,8 +141,16 @@ class Buffer < String
     clipboard.read_text_async do |_clipboard, result|
       begin
         text = _clipboard.read_text_finish(result)
-      rescue Gio::IOError::NotSupported
-        debug Gio::IOError::NotSupported
+      rescue GLib::ErrorInfo => ex # any GLib error
+        # Not text, or empty (nothing copied, or no clipboard: headless):
+        # put what the editor copied itself, if anything
+        debug "clipboard read failed: #{ex.class}: #{ex.message}"
+        if entry && !entry.text.to_s.empty?
+          paste_finish(entry.text, at, register, overwrite: overwrite, ipos: ipos, paste_lines: entry.linewise)
+        else
+          @clipboard_paste_running = false
+          message("Nothing to paste")
+        end
       else
         paste_finish(text, at, register, overwrite: overwrite, ipos: ipos, paste_lines: register_linewise?(text, entry))
       end
@@ -167,7 +175,10 @@ class Buffer < String
 
     vma.clipboard << text
 
-    return if text == ""
+    if text == ""
+      @clipboard_paste_running = false
+      return
+    end
 
     cursor_at_start = cnf.paste.cursor_at_start!
 

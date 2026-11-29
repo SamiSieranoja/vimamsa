@@ -1,3 +1,4 @@
+require_relative "support/real_vim"
 require "tmpdir"
 
 # Vim text objects (text_objects.rb). Each case: [text with "|" at the
@@ -146,7 +147,7 @@ class TestTextObjects < VmaTest
       f = "#{d}/f.txt"
       File.write(f, pre + rest + (rest.end_with?("\n") ? "" : "\n"))
       k = keys.gsub("\\", "\\\\\\\\").gsub('"', '\\"')
-      system("vim", "-Nu", "NONE", "-i", "NONE", "-es", "-c", "go #{pre.bytesize + 1}",
+      system(real_vim, "-Nu", "NONE", "-i", "NONE", "-es", "-c", "go #{pre.bytesize + 1}",
              "-c", "exe \"norm! #{k}\"",
              "-c", "call writefile([line2byte(line('.'))+col('.')-2], '#{d}/p')", "-c", "wq", f)
       [File.read(f), File.read("#{d}/p").to_i]
@@ -154,7 +155,7 @@ class TestTextObjects < VmaTest
   end
 
   def test_cases_match_real_vim
-    skip "vim not installed" unless system("command -v vim >/dev/null 2>&1")
+    skip real_vim_missing_reason unless real_vim
     # A fresh vim per case (no registers, marks or repeat carried over), run
     # in parallel
     got = CASES.map { |text, keys, _w, _p| Thread.new { vim_result(text, keys) } }.map(&:value)

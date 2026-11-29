@@ -4,17 +4,19 @@
 # Excluded from the default suite (see exe/run_tests.rb): loading the vim
 # scheme permanently rebinds keys in the shared test process.
 #
-# Oracle tests replay each key sequence in real vim (nvim --headless -u NONE)
-# on the same initial text and require an identical resulting buffer.
+# Oracle tests replay each key sequence in real Vim (vim -N -u NONE, ex mode)
+# on the same initial text and require an identical resulting buffer. They
+# skip without a Vim with +eval (tests/support/real_vim.rb).
 load "vimamsa/key_bindings_vim.rb" # replaces the vimlike bindings loaded under --test
 
 require "tempfile"
+require_relative "support/real_vim"
 
 # Match the oracle's noautoindent: vimamsa auto-indents "\n" inserts otherwise
 cnf.indent_based_on_last_line = false
 
 class TestVimBindings < VmaTest
-  NVIM = %w[nvim vim].find { |c| system("which #{c} > /dev/null 2>&1") }
+  ORACLE = real_vim
 
   # ── oracle tests: same keys into vimamsa and real vim, buffers must match ──
 
@@ -94,7 +96,10 @@ class TestVimBindings < VmaTest
     assert_matches_vim("a b c d e f g\n", "2d2w")
     assert_matches_vim("a\nb\nc\nd\ne\n", "d2j")
     assert_matches_vim("a\nb\nc\nd\ne\n", "3dd")
-    assert_matches_vim("a\nb\nc\n", "5dd")          # more lines than left: no-op
+    assert_matches_vim("a\nb\nc\n", "5dd")          # more lines than left: to the end
+    assert_matches_vim("a\nb\nc\n", "j5dd")
+    assert_matches_vim("a\nb\nc\n", "jj2dd")        # count > 1 on the last line: nothing
+    assert_matches_vim("a\nb\nc\n", "5yyP")
     assert_matches_vim("a\nb\nc\n", "j2dd")
   end
 
@@ -307,20 +312,20 @@ class TestVimBindings < VmaTest
   # Run `normal! nkeys` in real vim on initial; returns resulting text,
   # nil if no vim available. Array-args system(): raw "\e" bytes are fine.
   def vim_oracle(initial, nkeys)
-    return nil unless NVIM
+    return nil unless ORACLE
     f = Tempfile.new(["vma_vim_oracle", ".txt"])
     begin
       f.write(initial)
       f.flush
-      # Plain vim has no --headless: use silent ex mode, which starts on the
-      # last line, so jump to line 1 first.
-      mode = NVIM == "nvim" ? ["--headless"] : ["-E", "-s", "-c", "1"]
-      ok = system(NVIM, *mode, "-u", "NONE", "-i", "NONE", "-n",
+      # Silent ex mode, which starts on the last line, so jump to line 1
+      # first. -N: with -u NONE vim would be vi-compatible ('cpoptions' with
+      # "-": a count past the end fails).
+      ok = system(ORACLE, "-N", "-E", "-s", "-c", "1", "-u", "NONE", "-i", "NONE", "-n",
                   "-c", "set noautoindent nosmartindent sw=4 ts=4",
                   "-c", "normal! #{nkeys}",
                   "-c", "wq!", f.path,
                   out: File::NULL, err: File::NULL)
-      raise VmaTestFailure, "oracle #{NVIM} failed for #{nkeys.inspect}" unless ok
+      raise VmaTestFailure, "oracle #{ORACLE} failed for #{nkeys.inspect}" unless ok
       IO.read(f.path)
     ensure
       f.close
@@ -342,7 +347,10 @@ class TestVimBindings < VmaTest
       vma.macro.instance_variable_set(:@running_macro, false)
     end
     expected = vim_oracle(initial, seq)
-    skip "no nvim/vim in PATH for the oracle" if expected.nil?
+    skip real_vim_missing_reason if expected.nil?
+    # vim writes an emptied buffer as 0 bytes; a vimamsa buffer always ends
+    # with "\n" (one empty line)
+    expected = "\n" if expected.empty?
     assert_eq expected, vma.buf.to_s,
               "vim mismatch for #{seq.inspect} on #{initial.inspect}\n" \
               "  vim:     #{expected.inspect}\n  vimamsa: #{vma.buf.to_s.inspect}"

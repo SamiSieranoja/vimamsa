@@ -207,12 +207,14 @@ class Buffer < String
     vim_apply_operator(op, s, e, linewise, from: p)
   end
 
-  # d d, c c, y y, > >, g U U: count lines from the current one. Like vim,
-  # nothing happens when there are fewer lines left than the count.
+  # d d, c c, y y, > >, g U U: count lines from the current one. Like vim, a
+  # count past the last line stops at the last line, and a count above 1 on
+  # the last line does nothing.
   def vim_operator_lines(op, count)
     l = get_line_pos(@pos)
-    l2 = l + (count || 1) - 1
-    return false if l2 >= @line_ends.size
+    last = @line_ends.size - 1
+    return false if (count || 1) > 1 && l >= last
+    l2 = [l + (count || 1) - 1, last].min
     s = line_range(l, 1).begin
     e = line_range(l2, 1).end + 1
     vim_apply_operator(op, s, e, true, from: @pos)

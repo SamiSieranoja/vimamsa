@@ -32,9 +32,10 @@ USAGE = <<~TXT
     runs=N                test_perf_startup: startups per version
     -h, --help            show this help
 
-  Excluded from the default set (run them by name, one at a time for the
-  binding schemes): test_random_edit, test_notepad_bindings,
-  test_vim_bindings, test_perf_startup, test_demo_replay.
+  Excluded from the default set (run them by name): test_random_edit,
+  test_notepad_bindings, test_vim_bindings, test_perf_startup,
+  test_demo_replay. Named with other files, test_vim_bindings and
+  test_notepad_bindings each run in a process of their own.
 
   Env: VMA_USER_DIR (test config dir, default ~/.config/vimamsa-test),
   VMA_UPDATE_DOC=1 (regenerate generated docs), VMA_E2E_DICTATION=1,
@@ -164,6 +165,29 @@ if test_files.empty?
   excluded = ["test_random_edit.rb", "test_notepad_bindings.rb", "test_vim_bindings.rb", "test_perf_startup.rb",
               "test_demo_replay.rb"]
   test_files.reject! { |f| excluded.include?(File.basename(f)) }
+end
+
+# test_vim_bindings / test_notepad_bindings load their keymap when the file is
+# loaded, before any test runs, so every other file in the same process would
+# run with it. Named together with other files, each of them runs in its own
+# process (with the same options and display), the rest in one more, and the
+# result is failed if any part failed.
+own_process = ["test_vim_bindings.rb", "test_notepad_bindings.rb"]
+alone = test_files.select { |f| own_process.include?(File.basename(f)) }.uniq
+if alone.any? && test_files.uniq.size > 1
+  rest = test_files.uniq - alone
+  opts = raw_args.select { |a| a.match?(/\A[A-Z]/) || a.match?(/\A\w+=/) }
+  groups = (rest.empty? ? [] : [rest]) + alone.map { |f| [f] }
+  results = groups.map do |files|
+    puts ">> Running #{files.map { |f| File.basename(f) }.join(", ")} in its own process"
+    $stdout.flush
+    [files, system(RbConfig.ruby, File.expand_path(selfpath), *opts, *files)]
+  end
+  failed = results.reject { |_f, ok| ok }
+  puts "=" * 50
+  results.each { |files, ok| puts "  #{ok ? "ok    " : "FAILED"} #{files.map { |f| File.basename(f) }.join(", ")}" }
+  puts "=" * 50
+  exit(failed.empty? ? 0 : 1)
 end
 
 $vma_test_class_filter = class_filter.empty? ? nil : class_filter

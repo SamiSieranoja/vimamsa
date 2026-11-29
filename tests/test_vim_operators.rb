@@ -1,6 +1,7 @@
+require_relative "support/real_vim"
 # The operator + motion layer in the vimlike keymap (vim_operators.rb).
-# Vimlike gets every combination of
-# the shared templates whose keys it doesn't use itself.
+# Vimlike gets every combination of the shared templates whose keys it
+# doesn't use itself.
 #
 # CASES: [text with "|" at the cursor, vim keys, expected text, expected
 # cursor offset]. The expected values come from vim 9.1 (vim -Nu NONE);
@@ -96,7 +97,7 @@ class TestVimOperators < VmaTest
       f = "#{d}/f.txt"
       File.write(f, pre + rest + (rest.end_with?("\n") ? "" : "\n"))
       k = keys.gsub("\\", "\\\\\\\\").gsub('"', '\\"').gsub("\e", "\\<Esc>")
-      system("vim", "-Nu", "NONE", "-i", "NONE", "-es", "-c", "go #{pre.bytesize + 1}",
+      system(real_vim, "-Nu", "NONE", "-i", "NONE", "-es", "-c", "go #{pre.bytesize + 1}",
              "-c", "exe \"norm! #{k}\"",
              "-c", "call writefile([line2byte(line('.'))+col('.')-2], '#{d}/p')", "-c", "wq", f)
       [File.read(f), File.read("#{d}/p").to_i]
@@ -104,7 +105,7 @@ class TestVimOperators < VmaTest
   end
 
   def test_cases_match_real_vim
-    skip "vim not installed" unless system("command -v vim >/dev/null 2>&1")
+    skip real_vim_missing_reason unless real_vim
     # A fresh vim per case (no registers, marks or repeat carried over), run
     # in parallel
     cases = CASES.reject { |_t, keys, _w, _p| keys.include?("O") } # vimlike-only motion

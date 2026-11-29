@@ -165,4 +165,50 @@ class TestCopyPaste < VmaTest
     assert_buf "hello\n"
   end
 
+  # The system clipboard can't be read (empty, or no clipboard when headless):
+  # the paste puts the editor's own copy, or nothing, and doesn't stay pending
+  def with_failing_clipboard_read
+    klass = vma.gui.window.display.clipboard.class
+    orig = klass.instance_method(:read_text_finish)
+    klass.send(:define_method, :read_text_finish) { |*_a| raise Gio::IOError::Failed.new("Cannot read from empty clipboard.") }
+    yield
+  ensure
+    klass.send(:define_method, :read_text_finish, orig)
+  end
+
+  def wait_paste_done
+    100.times do
+      break unless buf.instance_variable_get(:@clipboard_paste_running)
+      drain_idle
+      sleep 0.01
+    end
+    assert !buf.instance_variable_get(:@clipboard_paste_running), "paste still pending"
+  end
+
+  def test_unreadable_clipboard_puts_editor_copy
+    act 'buf.insert_txt("hello\n")'
+    act "move.buf.start"
+    act "edit.line.copy"
+    with_failing_clipboard_read do
+      buf.paste_start(AFTER, nil)
+      wait_paste_done
+    end
+    # the copied line put below the first ("hello\n" plus the buffer's own "\n")
+    assert_buf "hello\nhello\n\n"
+  end
+
+  def test_unreadable_empty_clipboard_puts_nothing
+    act 'buf.insert_txt("abc")'
+    regs = vma.registers.instance_variable_get(:@regs)
+    saved = regs.dup
+    regs.clear
+    assert vma.registers['"'].nil?, "unnamed register should be empty"
+    with_failing_clipboard_read do
+      buf.paste_start(AFTER, nil)
+      wait_paste_done
+    end
+    assert_buf "abc\n"
+  ensure
+    regs&.replace(saved) if saved
+  end
 end

@@ -102,15 +102,18 @@ exception. It is excluded because of how long it runs.
 ```
 
 Each one loads a different binding scheme (`key_bindings_vim.rb` /
-`key_bindings_notepad.rb`), and that permanently rebinds keys in the shared
-test process. **Run each one by itself.** Don't combine them with each other
-or with other files (`vim_bindings,undo`), or the files that run after them
-will see the wrong bindings.
+`key_bindings_notepad.rb`) when the file is loaded, which rebinds keys for
+the whole test process. Named together with other files
+(`vim_bindings,undo`), `run_tests.rb` runs each of them in a process of its
+own and the other files in one more, then lists which parts passed.
 
-`test_vim_bindings` contains oracle tests. Each key sequence is replayed in a
-real `nvim` or `vim` on the same text, and the two resulting buffers must
-match. That needs `nvim` or `vim` on `PATH` (the VM provisioning installs
-`vim`).
+`test_vim_bindings` contains oracle tests. Each key sequence is replayed in
+real Vim (`vim -N -u NONE`) on the same text, and the two resulting buffers
+must match. `test_text_objects` and `test_vim_operators` compare their
+expected values with Vim the same way. They need Vim 9 with `+eval`, not
+Neovim, which has other defaults: on Debian/Ubuntu `vim` can point to Neovim,
+and `vim.tiny` has no `+eval` (`tests/support/real_vim.rb` checks). Without
+one they skip and say why. The VM provisioning installs `vim`.
 
 ### Startup time regression — `test_perf_startup`
 

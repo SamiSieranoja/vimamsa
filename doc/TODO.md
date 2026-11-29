@@ -491,6 +491,14 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Test fixes: Vim comparisons, keymap files in their own process, clipboard**
+  (2026-11-29, uncommitted): the Vim comparison tests run real Vim with `+eval`
+  (`tests/support/real_vim.rb`), not Neovim, and skip with the reason without one; the
+  vim oracle runs `vim -N` (vi-compatible mode failed counts past the end). The vim
+  keymap's `5dd` with fewer lines left now deletes to the end, as Vim does.
+  `run_tests.rb` runs `test_vim_bindings` / `test_notepad_bindings` in their own process
+  when named with other files. A paste whose clipboard read fails (empty, headless) puts
+  the editor's own copy and no longer stops the test run.
 - **Changesets, step 4: `compose`; one changeset per undo step** (2026-11-29, `ba3a663`):
   `ChangeSet#compose` / `compose_all`; an undo group is one composed
   changeset. `replace_range`, `replace_with_char` and whole-buffer search and replace are
