@@ -97,8 +97,10 @@ class TestKeylogPanel < VmaTest
       assert_eq w, gui.keylog_width
     end
   ensure
-    gui.instance_variable_set(:@keylog_width, old)
+    # gui is nil when the skip above ran
+    gui&.instance_variable_set(:@keylog_width, old)
   end
+
   def drain_for(secs)
     t = Time.now
     while Time.now - t < secs
