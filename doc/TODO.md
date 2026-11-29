@@ -543,7 +543,7 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Change log per file, step 1: `HistoryLog`** (2026-11-29, uncommitted):
+- **Change log per file, step 1: `HistoryLog`** (2026-11-29, `c04922c`):
   `lib/vimamsa/history_log.rb`, one history file per file, next to it in
   `<folder>/.vimamsa/<name>.hist` (or the data dir): blocks with CRC, anchors, a base
   copy, `restore`, `text_at` (any point, over all saves), `file_state` (also an older
