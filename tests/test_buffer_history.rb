@@ -320,7 +320,11 @@ class TestBufferHistory < VmaTest
     teardown_history
   end
 
-  def test_not_loaded_when_the_file_changed
+  # ── outside changes ──
+
+  # Changed outside the editor while it was closed: the change is one undo step
+  # (it can be undone), and the history before it is kept
+  def test_outside_change_on_open
     setup_history
     path = file("abc\n")
     b = open_buf(path)
@@ -328,8 +332,72 @@ class TestBufferHistory < VmaTest
     b.save
     File.write(path, "changed elsewhere\n")
     b2 = reopen(path)
+    assert_eq "changed elsewhere\n", b2.to_s
     b2.undo
-    assert_eq "changed elsewhere\n", b2.to_s, "no steps loaded for another text"
+    assert_eq "xabc\n", b2.to_s, "the outside change is undone"
+    b2.undo
+    assert_eq "abc\n", b2.to_s, "and the history before it is still there"
+    b2.redo
+    b2.redo # back at the file's text: nothing unsaved
+    assert_eq nil, popup_during { open_buf(path).check_history_recovery }, "no prompt"
+  ensure
+    teardown_history
+  end
+
+  # Put back to an earlier saved version (git checkout): the same, an undo step
+  def test_file_put_back_to_an_older_save
+    setup_history
+    path = file("v1\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.replace(1, "1", "2"))
+    b.save
+    File.write(path, "v1\n")
+    b2 = reopen(path)
+    assert_eq "v1\n", b2.to_s
+    b2.undo
+    assert_eq "v2\n", b2.to_s
+  ensure
+    teardown_history
+  end
+
+  # Unsaved changes from a crash, and the file changed outside too
+  def test_crash_and_outside_change
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "mine "))
+    File.write(path, "theirs\n")
+    b2 = open_buf(path)
+    shown = popup_during { b2.check_history_recovery }
+    assert shown && shown["inputs"].key?("discard_btn"), "asked"
+    assert shown["title"].include?("changed outside"), shown["title"]
+    b2.history_recovery_callback({ "discard_btn" => "submit" }) # keep the file
+    assert_eq "theirs\n", b2.to_s
+    assert_eq "theirs\n", log_of(path).restore[:text]
+    b3 = open_buf(path)
+    popup_during { b3.check_history_recovery }
+    b3.undo
+    assert_eq "mine abc\n", b3.to_s, "the unsaved changes are in the history"
+  ensure
+    teardown_history
+  end
+
+  # Reloading the file while it's open: an outside change and a save point
+  def test_reload_while_open
+    setup_history
+    path = file("abc\n")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    b.save
+    File.write(path, "reloaded\n")
+    b.revert
+    assert_eq "reloaded\n", b.to_s
+    r = log_of(path).restore
+    assert_eq "reloaded\n", r[:text]
+    assert_eq 0, r[:unsaved]
+    b2 = reopen(path)
+    b2.undo
+    assert_eq "xabc\n", b2.to_s
   ensure
     teardown_history
   end

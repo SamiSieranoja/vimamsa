@@ -16,10 +16,10 @@
 - Saving and autosave write on the main thread, through `write_file_safely` (a temp
   file and a rename).
 
-Steps 1–3 are done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`) and the
+Steps 1–4 are done (2026-11-29): `HistoryLog` (`lib/vimamsa/history_log.rb`) and the
 editor's side (`lib/vimamsa/buffer_history.rb`): every change is logged, unsaved
-changes are offered after a crash, the autosave file is gone, and undo and redo
-survive a restart. Act next on step 4.
+changes are offered after a crash, the autosave file is gone, undo and redo survive
+a restart, and changes made outside the editor are undo steps. Act next on step 5.
 
 ## Goal
 
@@ -216,9 +216,7 @@ save, not extended.
    - The `_vma_autosave` writer is removed; an old autosave file is still offered.
    - Settings (Settings ▸ Behavior): `cnf.history.enabled`, `.location`, `.max_kb`.
      No history in tests unless a test turns it on.
-   - Not yet: encrypted buffers (step 6), and the prompt for a file changed outside
-     the editor (step 4: such a change is logged as an outside change on the next
-     edit, without asking).
+   - Not yet: encrypted buffers (step 6).
 3. Done: undo and redo after a restart (`history_load_undo`).
    - When a file is opened and its history ends with the file's text (nothing
      unsaved, not changed outside), the history's undo and redo stacks become the
@@ -233,8 +231,22 @@ save, not extended.
      made on. A new change while they're open keeps them open.
    - Recovered changes are now loaded like `Buffer#revert` does (a replace when
      folds are involved), not always as a diff.
-4. Outside changes as an `:external` undo step; the check before saving (review
-   item 3) uses the anchor.
+4. Done: outside changes.
+   - **On open:** when the history ended at a save and the file is different
+     (changed outside the editor, or put back to an earlier saved version), the way
+     from that save to the file is logged as one outside-change step, with the file
+     as the new save point, and the undo history is loaded: the outside change can be
+     undone, and the history before it is kept. With unsaved changes from a crash too,
+     the prompt says so and offers Keep the file (the changes stay in the history) /
+     Load my changes / Review diff.
+   - **Reloading while open** (`Buffer#revert`, and the "modified outside" prompt):
+     the reload is an outside change, then a save point.
+   - **Before saving** (review item 3): the buffer remembers the file as it last
+     loaded or saved it (`@disk_state`: mtime, size, inode, SHA-256). If something
+     else wrote it since (a different content; a touched file doesn't count), the save
+     stops and asks: Overwrite / Reload (your changes stay in undo) / Review diff.
+     Save As records the target first (the file chooser already asked). This doesn't
+     need the history, and replaces the throttled check `save` ignored.
 5. The care items for history next to the file: clear history, the per-folder
    opt-out, `.git/info/exclude`, moving the history with a rename, cleaning up
    orphans.

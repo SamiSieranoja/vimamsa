@@ -139,4 +139,54 @@ class TestSave < VmaTest
   ensure
     cleanup
   end
+
+  # A file changed outside the editor since it was opened: saving asks first
+  # (overwrite, reload or diff) instead of overwriting the other change
+  def test_save_asks_when_changed_outside
+    b, path = make_file("mine\n")
+    edit(b, "my edit\n")
+    File.write(path, "their edit\n")
+    shown = nil
+    orig = PopupFormGenerator.instance_method(:initialize)
+    PopupFormGenerator.send(:define_method, :initialize) { |params = {}| shown = params; orig.bind(self).call(params) }
+    run = PopupFormGenerator.instance_method(:run)
+    PopupFormGenerator.send(:define_method, :run) { |*_a| self }
+    begin
+      assert_eq nil, b.save, "not saved yet: asking"
+    ensure
+      PopupFormGenerator.send(:define_method, :initialize, orig)
+      PopupFormGenerator.send(:define_method, :run, run)
+    end
+    assert shown && shown["inputs"].key?("overwrite_btn"), "asked"
+    assert_eq "their edit\n", File.read(path), "not overwritten"
+    b.overwrite_changed_callback({ "overwrite_btn" => "submit" })
+    assert_eq "my edit\n", File.read(path)
+    # saved now: the next save doesn't ask
+    edit(b, "again\n")
+    assert_eq true, b.save
+  ensure
+    cleanup
+  end
+
+  def test_save_reload_choice
+    b, path = make_file("mine\n")
+    edit(b, "my edit\n")
+    File.write(path, "their edit\n")
+    b.overwrite_changed_callback({ "reload_btn" => "submit" })
+    assert_eq "their edit\n", b.to_s
+    assert_eq "their edit\n", File.read(path)
+  ensure
+    cleanup
+  end
+
+  # Touched (same content) is not a change
+  def test_save_after_touch_does_not_ask
+    b, path = make_file("mine\n")
+    edit(b, "my edit\n")
+    File.utime(Time.now + 10, Time.now + 10, path)
+    assert_eq true, b.save
+    assert_eq "my edit\n", File.read(path)
+  ensure
+    cleanup
+  end
 end

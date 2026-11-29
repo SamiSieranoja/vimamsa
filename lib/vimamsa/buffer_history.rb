@@ -264,23 +264,47 @@ class Buffer
     r = h.restore
     return if r.nil?
     disk = content_for_disk
-    if r[:unsaved] == 0 || r[:text] == disk
-      history_load_undo(r) if r[:text] == disk
-      return
+    return history_load_undo(r) if r[:text] == disk
+    if r[:unsaved] == 0
+      # The history ended at a save, and the file is different: changed outside
+      # the editor (or put back to an older version)
+      return history_outside_change(r, disk)
     end
-    return unless h.file_state(@fname, content: disk) == :same
+    changed = h.file_state(@fname, content: disk) != :same
     @history_recovery = r
-    title = "Unsaved changes to <b>#{CGI.escapeHTML(File.basename(@fname))}</b> were found in its edit history: the editor didn't stop normally. Load them?"
-    params = {
-      "title" => title,
-      "inputs" => {
-        "yes_btn" => { :label => "Load", :type => :button, :default_focus => true },
-        "diff_btn" => { :label => "Review diff", :type => :button },
-        "discard_btn" => { :label => "Discard", :type => :button },
-      },
-      :callback => proc { |x| history_recovery_callback(x) },
-    }
-    PopupFormGenerator.new(params).run
+    name = "<b>#{CGI.escapeHTML(File.basename(@fname))}</b>"
+    inputs = if changed
+               { "discard_btn" => { :label => "Keep the file", :type => :button, :default_focus => true },
+                 "yes_btn" => { :label => "Load my changes", :type => :button },
+                 "diff_btn" => { :label => "Review diff", :type => :button } }
+             else
+               { "yes_btn" => { :label => "Load", :type => :button, :default_focus => true },
+                 "diff_btn" => { :label => "Review diff", :type => :button },
+                 "discard_btn" => { :label => "Discard", :type => :button } }
+             end
+    title = if changed
+              "Unsaved changes to #{name} were found in its edit history (the editor didn't stop normally), and the file was changed outside the editor since. Keep the file as it is (your changes stay in the undo history), or load your changes over it?"
+            else
+              "Unsaved changes to #{name} were found in its edit history: the editor didn't stop normally. Load them?"
+            end
+    PopupFormGenerator.new({ "title" => title, "inputs" => inputs,
+                             :callback => proc { |x| history_recovery_callback(x) } }).run
+  end
+
+  # The file differs from its last save in the history: log the way from that
+  # save to the file as one outside change (an undo step, so it can be undone),
+  # with the file as the new save point, then load the undo history
+  def history_outside_change(r, disk)
+    older = history.anchor_for(@fname, content: disk)
+    history_write do |h|
+      h.append_edit(diff_changeset(disk, r[:text]), kind: :external)
+      h.save(disk, stat: (File.stat(@fname) rescue nil), max_kb: history_max_kb)
+    end
+    return if @history_failed
+    @history_attached = false
+    history_load_undo
+    what = older ? "was put back to an earlier saved version" : "was changed outside the editor"
+    message("#{File.basename(@fname)} #{what}; undo goes back to the last version saved here")
   end
 
   def history_recovery_callback(x)

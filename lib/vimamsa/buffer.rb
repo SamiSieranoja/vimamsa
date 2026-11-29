@@ -56,6 +56,7 @@ class Buffer < String
     @highlights = {}
 
     set_filename(fname)
+    remember_disk_state
     @line_action_handler = nil
     t1 = Time.now
 
@@ -488,6 +489,10 @@ class Buffer < String
       revert_by_diff(str)
     end
     @last_save = Time.now
+    remember_disk_state
+    # The buffer is the file now: the reload is an outside change in the
+    # history (or the next change checks), and this is a save point
+    history_saved
     refresh_title
   end
 
@@ -1818,9 +1823,12 @@ class Buffer < String
 
     old_fname = @fname
     set_filename(fpath)
+    # The file chooser already asked about overwriting an existing file
+    remember_disk_state
     if save() == false
       # Keep the old name: the buffer was not written to the new one
       set_filename(old_fname)
+      remember_disk_state
       gui_set_window_title(@title, @subtitle)
       return
     end
@@ -1914,6 +1922,63 @@ class Buffer < String
     debug "check_if_modified_outside_callback"
     if x["yes_btn"] == "submit"
       revert()
+    end
+  end
+
+  # The file as this buffer last loaded, saved or reloaded it: [mtime, size,
+  # inode, SHA-256 of its bytes], so a save can tell whether something else
+  # wrote the file in between (file_changed_on_disk?)
+  def remember_disk_state
+    @disk_state = nil
+    return if @fname.nil? || !File.file?(@fname)
+    st = File.stat(@fname)
+    @disk_state = [st.mtime, st.size, st.ino, Digest::SHA256.file(@fname).hexdigest]
+  rescue SystemCallError
+    @disk_state = nil
+  end
+
+  # Was the file written by something else since this buffer last loaded or
+  # saved it? Only a different content counts (a touched file doesn't). A file
+  # that's gone, or one never read by this buffer, is not "changed".
+  def file_changed_on_disk?
+    return false if @disk_state.nil? || @fname.nil? || !File.file?(@fname)
+    st = File.stat(@fname)
+    return false if [st.mtime, st.size, st.ino] == @disk_state[0, 3]
+    sha = Digest::SHA256.file(@fname).hexdigest
+    return true if sha != @disk_state[3]
+    @disk_state = [st.mtime, st.size, st.ino, sha] # touched only
+    false
+  rescue SystemCallError
+    false
+  end
+
+  # Before saving over a file changed outside the editor
+  def ask_overwrite_changed
+    params = {
+      "title" => "<b>#{CGI.escapeHTML(File.basename(@fname))}</b> was changed outside the editor since it was opened or last saved. Overwrite it?",
+      "inputs" => {
+        "overwrite_btn" => { :label => "Overwrite", :type => :button },
+        "reload_btn" => { :label => "Reload (your changes stay in undo)", :type => :button },
+        "diff_btn" => { :label => "Review diff", :type => :button, :default_focus => true },
+      },
+      :callback => proc { |x| overwrite_changed_callback(x) },
+    }
+    PopupFormGenerator.new(params).run
+  end
+
+  def overwrite_changed_callback(x)
+    if x["overwrite_btn"] == "submit"
+      save(overwrite: true)
+    elsif x["reload_btn"] == "submit"
+      revert
+    elsif x["diff_btn"] == "submit"
+      tmp = Tempfile.new(["vma_buffer", File.extname(@fname)])
+      tmp.write(content_for_disk)
+      tmp.close
+      diff_str = run_cmd("diff -u #{Shellwords.escape(@fname)} #{Shellwords.escape(tmp.path)}")
+      tmp.unlink
+      create_new_file(nil, diff_str.empty? ? "(no differences)\n" : diff_str)
+      vma.buf.set_language("diff") unless diff_str.empty?
     end
   end
 
@@ -2044,18 +2109,24 @@ class Buffer < String
   # true: the file was written. false: writing failed (the buffer stays
   # modified, a message says why). nil: not saved yet, a dialog asks first
   # (Save As, or which file format to keep).
-  def save()
+  # overwrite: save even if the file was changed outside the editor since it
+  # was opened or last saved (otherwise that asks first, ask_overwrite_changed)
+  def save(overwrite: false)
     return true if @module.respond_to?(:on_save) and @module.on_save
-    check_if_modified_outside
     if !@fname
       save_as()
       return nil
     end
+    if !overwrite && file_changed_on_disk?
+      ask_overwrite_changed
+      return nil
+    end
     if file_format_desc && keep_file_format_on_save.nil?
-      ask_file_format { save }
+      ask_file_format { save(overwrite: overwrite) }
       return nil
     end
     return false unless write_contents_to_file(@fname, original_format: true)
+    remember_disk_state
     @last_save = Time.now
     refresh_title
     message("Saved #{@fname}")
