@@ -534,7 +534,7 @@ clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Change log per file, step 6: encrypted files** (2026-11-29, uncommitted): an
+- **Change log per file, step 6: encrypted files** (2026-11-29, `a000b9d`): an
   encrypted file's history is encrypted with its key and compared by its decrypted
   text; encrypting a file (or a new password) re-encrypts its history, keeping undo;
   recovery and undo after a restart work for encrypted files; no "Review diff" for
