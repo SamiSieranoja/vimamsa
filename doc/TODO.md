@@ -489,7 +489,7 @@ recovery diff). Sidecars written before the fix may still hold plaintext
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
-- **Changesets, step 1: the `ChangeSet` class** (2026-11-29, uncommitted):
+- **Changesets, step 1: the `ChangeSet` class** (2026-11-29, `f0c8dde`):
   `lib/vimamsa/changeset.rb` with `retain` / `delete` / `insert`, the `insert` / `delete`
   / `replace` constructors, `apply` / `apply!` on a String, `invert`, `each_edit` and
   `to_a` / `from_a`. A delete given as a length gets its text on apply; a delete whose
