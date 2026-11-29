@@ -170,7 +170,7 @@ there, after the folds are put back.
 
 ### 9. Actions and keys
 
-The naming follows `doc/action_names_plan.md`:
+The naming follows `doc/done/action_names.md`:
 - `rich.bold.toggle`, `rich.italic.toggle`, `rich.size.up`, `rich.size.down`,
   `rich.size.reset`
 - `rich.markup.show`, `rich.toggle`

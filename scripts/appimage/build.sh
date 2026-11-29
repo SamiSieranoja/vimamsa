@@ -6,12 +6,12 @@
 #   RUBY_VERSION=3.4.9 scripts/appimage/build.sh # pin Ruby (default: newest 3.x, or
 #                                                # a prefix like 3.4; resolve_ruby.sh)
 # Output: build/appimage/Vimamsa-<version>-x86_64.AppImage. The Ruby build and
-# appimagetool are cached in build/appimage/cache. See doc/bundling_plan.md.
+# appimagetool are cached in build/appimage/cache. See doc/done/appimage.md.
 #
 # Optional, not the default: --gtk-new (or VMA_APPIMAGE_VARIANT=gtk-new) builds
 # on Ubuntu 22.04 with GTK 4.22 from source (Dockerfile.gtk-new; the bundle needs
 # glibc >= 2.35). Output and cache in build/appimage-gtk-new/ (a Ruby cached by
-# the default build needs glibc 2.39). See doc/appimage_old_base_plan.md.
+# the default build needs glibc 2.39). See doc/done/appimage.md.
 set -euo pipefail
 VARIANT="${VMA_APPIMAGE_VARIANT:-}"
 for a in "$@"; do

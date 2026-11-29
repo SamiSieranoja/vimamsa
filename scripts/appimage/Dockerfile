@@ -1,4 +1,4 @@
-# Build environment for the Vimamsa AppImage (see doc/bundling_plan.md).
+# Build environment for the Vimamsa AppImage (see doc/done/appimage.md).
 # Ubuntu 24.04: the bundle carries this GTK (4.14) and needs glibc >= 2.39.
 FROM ubuntu:24.04
 

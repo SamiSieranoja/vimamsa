@@ -10,7 +10,7 @@
 #                 resolve_ruby.sh. The download is checked against the SHA-256 of
 #                 the ruby-lang.org index. The build is cached in /build/cache.
 #   VMA_GTK_PREFIX  set only by Dockerfile.gtk-new (the optional build, see
-#                 doc/appimage_old_base_plan.md): the GTK stack built from source
+#                 doc/done/appimage.md): the GTK stack built from source
 #                 there. Unset (the default build), nothing below changes.
 set -euo pipefail
 

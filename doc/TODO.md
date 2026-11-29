@@ -6,6 +6,11 @@ and are linked from here.
 When an item is finished, move it to **DONE**. Add a short summary of what was done and
 the git ref(s), as a short commit hash or a range.
 
+When a plan is finished, rewrite it as a record of what was built (how it works, where
+the code and tests are, the decisions that matter; drop the options that weren't
+taken) in `doc/done/<name>.md`, and delete the plan. Anything still open from it goes
+into an item here.
+
 ## Open
 
 ### Record demos; form input through the key bindings
@@ -67,11 +72,43 @@ bindings like `[C] d i <char>` don't show as raw templates.
 
 ### AppImage on non-Ubuntu distros
 
-The AppImage is built and released (`bc43676`, `1192898`; `doc/bundling_plan.md`).
-Before it helps non-Ubuntu users (see "Running on non-Ubuntu distros" in the plan):
-- a `cnf.terminal.command` setting with auto-detection, to replace the hardcoded
-  `gnome-terminal` (`terminal.rb`)
-- modules page install commands per distro (read from `/etc/os-release`)
+The AppImage is built and released (`doc/done/appimage.md`). It runs on any distro
+with glibc ≥ 2.39, but the editor itself still assumes Ubuntu in two places:
+- **Terminal:** "Execute line in terminal" runs a hardcoded `gnome-terminal`
+  (`terminal.rb`), which KDE, Xfce and most non-GNOME setups don't have. Add a
+  `cnf.terminal.command` setting with auto-detection, in this order: `$TERMINAL`,
+  `x-terminal-emulator` (Debian alternatives), `gnome-terminal`, `konsole`,
+  `xfce4-terminal`, `kitty`, `alacritty`, `foot`, `wezterm`, `xterm`, each with its
+  own "run this command" arguments.
+- **Install commands on the modules page are `apt`-only.** Read `ID` / `ID_LIKE` from
+  `/etc/os-release` and show the matching command; for unknown distros say "install
+  X with your package manager". Package names differ (check when implementing):
+
+  | Tool | Debian/Ubuntu | Fedora | Arch | openSUSE |
+  |---|---|---|---|---|
+  | clang-format | `clang-format` | `clang-tools-extra` | `clang` | `clang-tools` |
+  | clangd | `clangd` | `clang-tools-extra` | `clang` | `clang-tools` |
+  | ffmpeg | `ffmpeg` | `ffmpeg-free` (or RPM Fusion) | `ffmpeg` | `ffmpeg` (Packman) |
+  | ack, aplay (`alsa-utils`) | same name everywhere | | | |
+
+  Immutable distros need `toolbox` / `distrobox` or `rpm-ostree install`: show a hint
+  when `/run/ostree-booted` exists. `python3 -m venv` (dictation, TTS) needs
+  `python3-venv` on Debian/Ubuntu only.
+
+Testing: a CI smoke test matrix in containers (`fedora:40`, `debian:trixie`,
+`archlinux`, `opensuse/tumbleweed`, `ubuntu:24.04`; `--appimage-extract-and-run`
+because containers have no FUSE), plus a `debian:bookworm` job expected to fail with
+the glibc error. By hand once per release: Fedora (SELinux), a KDE desktop (desktop
+integration, input methods, terminal detection), Arch.
+
+Follow-ups from building the AppImage:
+- `libgtk-4` still loads modules from the host's `gtk-4.0/4.0.0` (print backends,
+  media, IM modules); check on a newer distro.
+- All of GStreamer base/good is bundled (12 MB plus deps); it could be trimmed to what
+  playback and dictation need.
+- The gems aren't pinned (`gem install` takes the newest matching versions); use a
+  lockfile for reproducible releases.
+- Not tested yet: X11 session, non-US keyboard / input methods, HiDPI scaling.
 
 ### Start in insert mode (command stays the base), new buffers inherit the mode, esc toggle
 
@@ -282,7 +319,7 @@ C d <num> e edit.delete.word_end
 
 The last token is the action id; everything before it is the mode and the keys, in
 the notation used today. This depends on the dotted ids from
-`doc/action_names_plan.md`: an id always contains a `.`, so it can't be mistaken for
+`doc/done/action_names.md`: an id always contains a `.`, so it can't be mistaken for
 a key name.
 - The same syntax works in two places:
   - **In Ruby, as a multiline string passed to `map`**, so it can sit in the scheme
@@ -401,9 +438,10 @@ markers are the file format. Plan: `doc/wysiwyg_plan.md`.
 
 ### Dictation code review: follow-ups
 
-Open questions from `doc/dictation_code_review_plan.md`: reviewer name/date in the
-comment (`# COMMENT(2026-11-24): …`), comment above vs. at the end of the selection,
-and a view that lists all `COMMENT:` lines in the project (grep) to go through later.
+Open questions left from building it (`doc/done/dictation_code_review.md`): reviewer
+name/date in the comment (`# COMMENT(2026-11-24): …`), comment above vs. at the end of
+the selection, and a view that lists all `COMMENT:` lines in the project (grep) to go
+through later.
 Track the comment target with a line mark instead of re-finding the line by its text.
 
 ### Changesets as the change format
@@ -475,7 +513,7 @@ Constraints:
 - Shared helpers (run a command and echo `>>` steps, fail with a message) go in
   `scripts/lib/`.
 - Update the references in `CLAUDE.md`, `doc/vm_snapshots_plan.md` and
-  `doc/bundling_plan.md`.
+  `doc/done/appimage.md`.
 - Check each port with a full VM run (`run_tests_vm.rb`) or an AppImage build plus its smoke test.
 
 ### Encrypted buffers: autosave in the encrypted format
@@ -580,7 +618,7 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
 - **Optional AppImage with GTK 4.24 on Ubuntu 22.04** (2026-11-24, `6e1015b`..`b9c0999`):
   `scripts/appimage/build.sh --gtk-new`, needs glibc ≥ 2.35; the default build is
   unchanged. Also fixed on the way: a GTK 4.24 crash freeing closed views' gestures,
-  restarting from an AppImage (now through AppRun). Plan: `doc/appimage_old_base_plan.md`.
+  restarting from an AppImage (now through AppRun). Plan: `doc/done/appimage.md`.
   Then switched to GTK 4.22.5 with glib 2.84 and pango 1.56 (a stack in use longer);
   full VM suite on the AppImage: 605 passed, 0 failed.
 
@@ -589,7 +627,7 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
 - **Consistent, hierarchical action names** (2026-11-20, `7115ff8`..`2882944`): dotted ids
   (`move.word.next`, `buf.close`), the `a.` proxy, `ACTION_ALIASES` for the old ids, namespaces
   in Search for Actions and command-line completion. Left: drop the aliases after two releases.
-  Plan: `doc/action_names_plan.md`.
+  Plan: `doc/done/action_names.md`.
 
 - **Parallel test runs: Docker containers plus the VM** (2026-11-24, `ed293fc`, `c69c011`):
   `run_tests_parallel.rb` runs `needs_desktop` files in the VM, the rest in Docker containers
@@ -629,7 +667,7 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
 - **Dictation code review mode** (2026-11-24, `aa8ab67`): `C , ; r` / `dictation c`;
   while a selection is up the mic records, and when it ends the transcript goes above the
   selection as `# COMMENT: …` (indent kept, wrapped, one undo step; edited selections are
-  discarded). Session split into inline/review sinks. Plan: `doc/dictation_code_review_plan.md`;
+  discarded). Session split into inline/review sinks. Plan: `doc/done/dictation_code_review.md`;
   tests in `tests/test_dictation.rb`.
 
 - **`vimamsa --wait FILE` for git's core.editor** (2026-11-24, `936e8fe`): opens FILE in
@@ -679,7 +717,7 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
   the first start, from Help ▸ Introduction, with `:intro` or with `--intro`. It has
   inline buttons that start the demos, key names taken from the bindings, and a
   one-screen "Vimamsa for Vim users" page, plus a demo dropdown above the key log.
-  `doc/intro_page_plan.md`.
+  `doc/done/intro_page.md`.
 
 - **Switching files demo** (2026-11-21, `9399229`): Help ▸ Demos ▸ Switching files
   (`scripts/demo/demo_files_steps.txt`, on shapes.rb, report.rb and notes.txt): tab,
@@ -718,7 +756,7 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
   (length, random priority, subtree line and character counts). It answers the Array
   methods the code used (`size`, `[i]`, `bsearch_index`, `bsearch`), so no call site
   changed. An edit costs about 0.005 ms at 100k lines, down from 6.3 ms, and lookups
-  about 0.004 ms. Plan: `doc/line_tree_plan.md`. Tests: `tests/test_line_tree.rb`.
+  about 0.004 ms. Plan: `doc/done/line_tree.md`. Tests: `tests/test_line_tree.rb`.
 
 - **Fast line ends for non-ASCII text** (2026-11-21, `57d3030`): `scan_indexes`
   (`string_util.rb`) counts characters only between consecutive matches, using byte

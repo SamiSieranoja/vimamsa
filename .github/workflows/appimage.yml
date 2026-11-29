@@ -1,4 +1,4 @@
-# Builds the AppImage on GitHub's runners (scripts/appimage, doc/bundling_plan.md).
+# Builds the AppImage on GitHub's runners (scripts/appimage, doc/done/appimage.md).
 # - Push a tag vX.Y.Z (matching lib/vimamsa/version.rb): build, test on a clean
 #   Ubuntu, sign a build provenance attestation and attach the AppImage to the
 #   GitHub release for that tag.

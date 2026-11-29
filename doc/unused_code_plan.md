@@ -2,7 +2,7 @@
 
 ## Context
 
-Follow-up to refactor_dedup_plan.md (tiers 1–4 done, tier 5 skipped). Fresh scan
+Follow-up to the deduplication refactor (`doc/done/refactor_dedup.md`). Fresh scan
 (July 2026) for methods whose names appear nowhere outside their own definition —
 searched across lib/, exe/, tests/, modules/, custom_example.rb, and a real-world
 user config (custom.rb + settings.rb), counting references in eval'd key-binding

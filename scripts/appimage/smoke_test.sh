@@ -4,7 +4,7 @@
 # leaves to the host), and run a few test files with it.
 #   scripts/appimage/smoke_test.sh build/appimage/Vimamsa-0.1.27-x86_64.AppImage
 # SMOKE_BASE=ubuntu:22.04 tests on 22.04 instead (for the optional gtk-new
-# AppImage, which needs glibc >= 2.35; doc/appimage_old_base_plan.md).
+# AppImage, which needs glibc >= 2.35; doc/done/appimage.md).
 set -euo pipefail
 APPIMAGE="$(realpath "$1")"
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"

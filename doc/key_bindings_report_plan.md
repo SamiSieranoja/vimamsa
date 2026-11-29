@@ -181,7 +181,7 @@ Run the full suite in the VM after each step.
   Categories (`KEY_CATEGORIES` in `key_bindings_report.rb`, the table above
   plus `app`, `help`, `custom` and `internal`): `key_binding_category` takes a
   minor mode, then the namespace of a named action
-  (`doc/action_names_plan.md`), then a `cat:<id>` keyword, the
+  (`doc/done/action_names.md`), then a `cat:<id>` keyword, the
   `module:<name>` / `custom` context, the major mode (`B`, `X`, `R`), and the
   older section words (`vim motion`, `experimental`, ...). The context comes
   from `KeyBindingTree#with_keywords`, wrapped around module inits (startup
@@ -209,5 +209,5 @@ Run the full suite in the VM after each step.
   Not done: dimming the raw action after a description (hyperplaintext has
   no dim style).
 - **Step 5: descriptions** (2026-11-21): done through step 6 of
-  `doc/action_names_plan.md`, which made every Ruby-string binding a named
+  `doc/done/action_names.md`, which made every Ruby-string binding a named
   action with a description.

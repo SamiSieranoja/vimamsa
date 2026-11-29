@@ -47,7 +47,7 @@ if [ -f "$pixdir/loaders.cache.in" ]; then
     export GDK_PIXBUF_MODULE_FILE="$pixcache"
 fi
 
-# Only in the optional gtk-new build (doc/appimage_old_base_plan.md): it bundles
+# Only in the optional gtk-new build (doc/done/appimage.md): it bundles
 # libraries that are usually the host's (libwayland, harfbuzz, fontconfig),
 # because a 22.04 host's are too old. Where the host's copy is newer, use it
 # (its Mesa may need it): link it into a dir of its own, which goes first on

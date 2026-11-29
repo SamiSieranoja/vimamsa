@@ -10,7 +10,7 @@ VirtualBox VM named by `$VM_NAME`. The VM isn't blank any more:
   whatever earlier runs installed.
 
 So "does it install and run on a fresh Ubuntu?" isn't being tested any more. It will
-matter more for the AppImage (`doc/bundling_plan.md`), which has to run on a machine
+matter more for the AppImage (`doc/done/appimage.md`), which has to run on a machine
 with *no* `-dev` packages, Ruby or gems at all.
 
 Current state (checked 2026-11-19):
@@ -117,8 +117,7 @@ with a new Ubuntu point release), rebuild `clean` from a newer ISO, or restore i
 ## AppImage testing (later)
 
 Once the AppImage exists, add `VM_RESET=clean` runs that **don't provision**. They
-copy in only the AppImage and run the smoke test (`doc/bundling_plan.md`, "Testing the
-bundle"). This is the real check that nothing is missing from the bundle, because
+copy in only the AppImage and run the smoke test (`doc/done/appimage.md`, "Tests"). This is the real check that nothing is missing from the bundle, because
 `clean` has no GTK `-dev` packages or Ruby. Other distros (Fedora, KDE) would be more
 VMs with the same `clean` snapshot scheme.
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds a newer GTK stack from source into $PREFIX (default /opt/gtk), for the
-# optional "gtk-new" AppImage (Dockerfile.gtk-new, doc/appimage_old_base_plan.md).
+# optional "gtk-new" AppImage (Dockerfile.gtk-new, doc/done/appimage.md).
 # Run in the container with the names of the parts to build, in order, e.g.
 #   build_gtk_stack.sh wayland wayland-protocols glib-bootstrap gobject-introspection glib
 # (Dockerfile.gtk-new gives each part its own layer, so a failed build doesn't
@@ -11,7 +11,7 @@ JOBS="$(nproc)"
 
 # name|url|sha256
 # GTK 4.22 with the glib and pango of its time (2.84, 1.56), not the newest:
-# a stack that has been in use longer (doc/appimage_old_base_plan.md)
+# a stack that has been in use longer (doc/done/appimage.md)
 SOURCES='
 wayland|https://gitlab.freedesktop.org/wayland/wayland/-/releases/1.26.0/downloads/wayland-1.26.0.tar.xz|64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3
 wayland-protocols|https://gitlab.freedesktop.org/wayland/wayland-protocols/-/releases/1.50/downloads/wayland-protocols-1.50.tar.xz|4460c20cfcf68b994a5ee206ed15fc19ad312f16c96075186e83b0e3f4aa48a5
@@ -41,7 +41,7 @@ opts() {
     harfbuzz) echo "-Dglib=enabled -Dgobject=enabled -Dintrospection=enabled -Dfreetype=enabled -Dcairo=disabled -Dchafa=disabled -Dicu=disabled -Dtests=disabled -Ddocs=disabled -Dutilities=disabled -Dbenchmark=disabled" ;;
     cairo) echo "-Dtests=disabled -Dgtk2-utils=disabled -Dspectre=disabled -Dsymbol-lookup=disabled -Dlzo=disabled -Dgtk_doc=false" ;;
     pango) echo "-Dintrospection=enabled -Ddocumentation=false -Dman-pages=false -Dbuild-testsuite=false -Dbuild-examples=false -Dsysprof=disabled -Dlibthai=disabled -Dxft=disabled" ;;
-    # No GStreamer media backend (doc/appimage_old_base_plan.md); no Vulkan
+    # No GStreamer media backend (doc/done/appimage.md); no Vulkan
     # (needs glslc, which 22.04 doesn't have): GTK uses its GL renderer
     gtk) echo "-Dmedia-gstreamer=disabled -Dvulkan=disabled -Dprint-cpdb=disabled -Dprint-cups=disabled -Dcloudproviders=disabled -Dsysprof=disabled -Dtracker=disabled -Dcolord=disabled -Daccesskit=disabled -Dintrospection=enabled -Ddocumentation=false -Dscreenshots=false -Dman-pages=false -Dbuild-demos=false -Dbuild-testsuite=false -Dbuild-examples=false -Dbuild-tests=false" ;;
     gtksourceview) echo "-Dintrospection=enabled -Dvapi=false -Ddocumentation=false -Dsysprof=false -Dbuild-testsuite=false -Dinstall-tests=false" ;;
