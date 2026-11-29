@@ -1149,7 +1149,14 @@ class VMAgui
       swb.set_child(view2)
       # The overlay's main child: the overlay children (key hint, easy jump
       # labels) stay above it
-      ol.set_child(swb)
+      if @editor_tool && @editor_tool_host.equal?(ol)
+        # Keep the tool visible while a tool action opens/switches a buffer.
+        # close_editor_tool will reveal this new viewport, not the detached
+        # scroller that showed the previous buffer.
+        @editor_tool_editor_widget = swb
+      else
+        ol.set_child(swb)
+      end
       @active_window[:view] = view
       @active_window[:sw] = swb
     end

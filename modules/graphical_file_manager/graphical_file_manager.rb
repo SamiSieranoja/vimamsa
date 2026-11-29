@@ -53,13 +53,20 @@ module GraphicalFileManager
     COL_GIT = 3
     COL_PATH = 4
     COL_KIND = 5
+    COL_EJ = 6
     EJ_CHARS = "ASDFJKLGHQWERUIOPTYZXCVBNM".chars.freeze
 
     attr_reader :directory, :entries, :marked
 
     def initialize(directory = nil)
       @model = DirectoryModel.new
-      @directory = File.expand_path(directory || buflist.get_last_dir || Dir.pwd)
+      current_file = vma.buf&.fname
+      if directory.nil? && current_file && !current_file.empty? && File.file?(current_file)
+        @directory = File.dirname(File.expand_path(current_file))
+        @initial_path = File.expand_path(current_file)
+      else
+        @directory = File.expand_path(directory || buflist.get_last_dir || Dir.pwd)
+      end
       @entries = []
       @marked = Set.new
       @show_hidden = false
@@ -70,6 +77,8 @@ module GraphicalFileManager
       @cut_paths = []
       @copied_paths = []
       @pending_g = false
+      @pending_order = false
+      @search_mode = false
       build_widget
       load_directory(@directory)
     end
@@ -99,7 +108,9 @@ module GraphicalFileManager
       clear_visual
       @path_label.text = dir
       apply_filter
-      select_index(0)
+      initial_index = @visible_entries.index { |entry| entry.path == @initial_path } || 0
+      @initial_path = nil
+      select_index(initial_index)
       update_status
     rescue SystemCallError => e
       message("Graphical file manager: #{e.message}")
@@ -136,6 +147,10 @@ module GraphicalFileManager
       @search = Gtk::SearchEntry.new
       @search.placeholder_text = "Filter files"
       @search.signal_connect("search-changed") { apply_filter }
+      search_focus = Gtk::EventControllerFocus.new
+      search_focus.signal_connect("enter") { @search_mode = true }
+      search_focus.signal_connect("leave") { @search_mode = false }
+      @search.add_controller(search_focus)
       hidden = Gtk::CheckButton.new
       hidden.label = "Hidden"
       hidden.signal_connect("toggled") do
@@ -159,17 +174,24 @@ module GraphicalFileManager
       body.vexpand = true
       @root.append(body)
 
-      @store = Gtk::ListStore.new(String, String, String, String, String, String)
+      @store = Gtk::ListStore.new(String, String, String, String, String, String, String)
       @tree = Gtk::TreeView.new(@store)
       @tree.headers_visible = true
       @tree.activate_on_single_click = false
+      jump_renderer = Gtk::CellRendererText.new
+      @jump_column = Gtk::TreeViewColumn.new("", jump_renderer, "markup" => COL_EJ)
+      @jump_column.visible = true
+      @tree.append_column(@jump_column)
       add_column("Name", COL_NAME, true)
       add_column("Size", COL_SIZE, false)
       add_column("Modified", COL_MTIME, false)
       add_column("Git", COL_GIT, false)
       @tree.signal_connect("row-activated") { activate_current }
       @tree.selection.signal_connect("changed") do
-        iter = @tree.selection.selected
+        # Gtk::TreeSelection#selected is valid only in single-selection mode.
+        # Keyboard Visual navigation updates @cursor_index before selecting
+        # its native multi-row range.
+        iter = @visual_active ? nil : @tree.selection.selected
         @cursor_index = @store.get_path(iter).to_s.to_i if iter
         update_preview if @preview_toggle.active?
         update_status
@@ -199,6 +221,39 @@ module GraphicalFileManager
       guide.xalign = 0
       guide.add_css_class("dim-label")
       @root.append(guide)
+
+      apply_editor_theme(@root, body, list_scroll, @tree,
+                         @preview_scroll, @preview, @status, guide)
+    end
+
+    def apply_editor_theme(*widgets)
+      scheme = vma.buf&.view&.buffer&.style_scheme
+      style = scheme&.get_style("text")
+      selection = scheme&.get_style("selection")
+      background = style&.background || "#000000"
+      foreground = style&.foreground || "#ffffff"
+      selection_background = selection&.background || theme_color(:badge_bg)
+      selection_foreground = selection&.foreground || theme_color(:selection_fg)
+      @theme_css = Gtk::CssProvider.new
+      @theme_css_data = <<~CSS
+        .gfile-view {
+          background-color: #{background};
+          color: #{foreground};
+        }
+        treeview.gfile-view:selected,
+        treeview.gfile-view:selected:focus,
+        treeview.gfile-view row:selected,
+        treeview.gfile-view row:selected:focus {
+          background-color: #{selection_background};
+          color: #{selection_foreground};
+        }
+      CSS
+      @theme_css.load(data: @theme_css_data)
+      widgets.compact.each do |widget|
+        widget.add_css_class("gfile-view")
+        widget.style_context.add_provider(@theme_css,
+                                          Gtk::StyleProvider::PRIORITY_APPLICATION)
+      end
     end
 
     def add_column(title, id, expand)
@@ -209,9 +264,34 @@ module GraphicalFileManager
     end
 
     def handle_key(key)
-      return false if @search.has_focus?
+      if @search_mode
+        case key
+        when "esc"
+          @search_mode = false
+          @tree.grab_focus
+          return true
+        when "enter"
+          @search_mode = false
+          @tree.grab_focus
+          return true
+        else
+          return false
+        end
+      end
       if @easy_jump_targets
         return easy_jump_input(key)
+      end
+      if @pending_order
+        @pending_order = false
+        case key
+        when "m" then set_sort(:mtime)
+        when "f" then set_sort(:name)
+        when "s" then set_sort(:size)
+        when "g" then set_sort(:git)
+        when "p" then @preview_toggle.active = !@preview_toggle.active?
+        end
+        update_status
+        return true
       end
       if @pending_g
         @pending_g = false
@@ -231,8 +311,12 @@ module GraphicalFileManager
       when "a" then show_actions
       when "r" then rename_current
       when "p" then @preview_toggle.active = !@preview_toggle.active?
-      when "o" then toggle_sort
-      when "/" then @search.grab_focus
+      when "o"
+        @pending_order = true
+        update_status
+      when "/"
+        @search_mode = true
+        @search.grab_focus
       when "?" then show_help
       when "esc"
         if @visual_active
@@ -248,6 +332,7 @@ module GraphicalFileManager
       end
       true
     end
+    public :handle_key
 
     def apply_filter
       selected_path = current_entry&.path
@@ -263,19 +348,26 @@ module GraphicalFileManager
     def sort_entries(entries)
       entries.sort_by do |e|
         group = e.kind == :directory ? 0 : 1
-        value = @sort == :mtime ? -e.mtime.to_f : e.name.downcase
+        value = case @sort
+                when :mtime then -e.mtime.to_f
+                when :size then -e.size.to_i
+                when :git then [git_sort_rank(e.git_status), e.name.downcase]
+                else e.name.downcase
+                end
         [group, value, e.name]
       end
+    end
+
+    def git_sort_rank(status)
+      { "untracked" => 0, "tracked" => 1, nil => 2, "" => 2 }.fetch(status, 1)
     end
 
     def rebuild_store
       @store.clear
       @visible_entries.each_with_index do |entry, i|
         iter = @store.append
-        jump_label = @easy_jump_labels&.key(entry.path)
-        marker = if jump_label
-                   "#{jump_label} "
-                 elsif @marked.include?(entry.path)
+        jump_label = @easy_jump_labels&.[](entry.path)
+        marker = if @marked.include?(entry.path)
                    "✓ "
                  elsif visual_index?(i)
                    "▸ "
@@ -290,8 +382,15 @@ module GraphicalFileManager
           entry.git_status.to_s,
           entry.path,
           entry.kind.to_s,
+          easy_jump_markup(jump_label),
         ])
       end
+    end
+
+    def easy_jump_markup(label)
+      return nil if label.nil?
+      escaped = CGI.escapeHTML(label)
+      "<span foreground='#ff0000' weight='bold'>#{escaped}</span>"
     end
 
     def current_index
@@ -305,8 +404,14 @@ module GraphicalFileManager
       rebuild_store if @visual_active
       path = Gtk::TreePath.new(index.to_s)
       iter = @store.get_iter(path)
-      @tree.selection.select_iter(iter)
       @tree.set_cursor(path, @tree.columns.first, false)
+      if @visual_active && @visual_anchor
+        anchor_path = Gtk::TreePath.new(@visual_anchor.to_s)
+        @tree.selection.unselect_all
+        @tree.selection.select_range(anchor_path, path)
+      else
+        @tree.selection.select_iter(iter)
+      end
       @tree.scroll_to_cell(path, nil, false, 0.0, 0.0)
       update_preview if @preview_toggle.active?
     end
@@ -323,6 +428,26 @@ module GraphicalFileManager
     def activate_current
       entry = current_entry
       return unless entry
+      if @visual_active
+        entries = target_entries
+        return activate_entry(entries.first) if entries.size == 1
+        opened_text_file = false
+        entries.each do |selected|
+          if selected.kind == :file && file_is_text_file(selected.path)
+            jump_to_file(selected.path)
+            opened_text_file = true
+          else
+            open_with_default_program(selected.path)
+          end
+        end
+        close if opened_text_file
+        return
+      end
+
+      activate_entry(entry)
+    end
+
+    def activate_entry(entry)
       if entry.kind == :directory
         load_directory(entry.path)
       elsif file_is_text_file(entry.path)
@@ -340,6 +465,7 @@ module GraphicalFileManager
       else
         @visual_active = true
         @visual_anchor = index
+        @tree.selection.mode = :multiple
       end
       rebuild_store
       select_index(index)
@@ -350,10 +476,15 @@ module GraphicalFileManager
       return if @visible_entries.empty?
       @visual_active = true
       @visual_anchor = 0
+      @tree.selection.mode = :multiple
       select_index(@visible_entries.size - 1)
     end
 
     def clear_visual
+      # Change the GTK mode while @visual_active is still true, so the
+      # selection-changed callback does not call the single-selection API
+      # during GTK's transition from multiple to single.
+      @tree.selection.mode = :single if @tree && @visual_active
       @visual_active = false
       @visual_anchor = nil
     end
@@ -384,7 +515,7 @@ module GraphicalFileManager
       end
       @easy_jump_input << key.upcase
       if (index = @easy_jump_targets[@easy_jump_input])
-        easy_jump_cancel(rebuild: false)
+        easy_jump_cancel
         select_index(index)
       elsif @easy_jump_targets.keys.none? { |label| label.start_with?(@easy_jump_input) }
         easy_jump_cancel
@@ -469,7 +600,11 @@ module GraphicalFileManager
         a               actions for marks/selection/current entry
         r               rename current entry
         p               preview on/off
-        o               switch name/time sorting
+        o f             sort by filename
+        o m             sort by modification time
+        o s             sort by size (largest first)
+        o g             sort by Git status (untracked first)
+        o p             preview on/off
         /               focus filter
         ?               this help
         escape          close
@@ -628,8 +763,8 @@ module GraphicalFileManager
       load_directory(@directory)
     end
 
-    def toggle_sort
-      @sort = @sort == :name ? :mtime : :name
+    def set_sort(order)
+      @sort = order
       apply_filter
     end
 
@@ -638,7 +773,8 @@ module GraphicalFileManager
       selected = target_entries.size
       mode = @visual_active ? "VISUAL   " : ""
       jump = @easy_jump_targets ? "JUMP #{@easy_jump_input}   " : ""
-      @status.text = "#{mode}#{jump}#{@visible_entries.size} entries   #{selected} selected   #{marked} marked   sort: #{@sort}"
+      pending = @pending_order ? "ORDER …   " : ""
+      @status.text = "#{mode}#{jump}#{pending}#{@visible_entries.size} entries   #{selected} selected   #{marked} marked   sort: #{@sort}"
     end
 
     def human_size(bytes)

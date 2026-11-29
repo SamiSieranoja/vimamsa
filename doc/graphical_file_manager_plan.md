@@ -129,6 +129,8 @@ managers can be installed and configured at the same time.
 | `p` | Toggle preview (same action as the Preview button) |
 | `o f` | Sort by filename |
 | `o m` | Sort by modification time |
+| `o s` | Sort by size, largest first |
+| `o g` | Sort by Git status, untracked first |
 | `/` | Focus the filter entry |
 | `?` | Show complete browser help |
 | Escape | Clear filter first, then close the browser |
