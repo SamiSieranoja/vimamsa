@@ -534,6 +534,9 @@ clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **File manager: easy jump only for visible rows** (2026-12-01, `0ca0537`): `, o` then
+  `s` labels just the rows scrolled into view (`Browser#easy_jump_visible_range`), so
+  labels stay one key for a screenful.
 - **Change log per file, step 6: encrypted files** (2026-11-29, `a000b9d`): an
   encrypted file's history is encrypted with its key and compared by its decrypted
   text; encrypting a file (or a new password) re-encrypts its history, keeping undo;
