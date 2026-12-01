@@ -524,7 +524,7 @@ class TestBufferHistory < VmaTest
     history_file_renamed(path, new_path)
     assert !File.exist?(hist_path(path))
     assert File.exist?(hist_path(new_path))
-    assert_eq new_path, HistoryLog.new(hist_path(new_path)).header["path"]
+    assert_eq nil, HistoryLog.new(hist_path(new_path)).header["path"]
     b2 = reopen(new_path)
     b2.undo
     assert_eq "abc\n", b2.to_s

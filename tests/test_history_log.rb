@@ -157,10 +157,14 @@ class TestHistoryLog < VmaTest
       ensure
         File.chmod(0o755, ro)
       end
-      # the header names the file
-      log = HistoryLog.new(HistoryLog.path_for(f, data_dir: data), path: f)
+      # in the data dir the header names the file; beside it, it doesn't
+      log = HistoryLog.new(HistoryLog.path_for(f, location: :data_dir, data_dir: data), path: f)
       log.save("x\n")
       assert_eq f, HistoryLog.new(log.file).header["path"]
+      beside = HistoryLog.new(HistoryLog.path_for(f, data_dir: data), path: f)
+      beside.save("x\n")
+      assert HistoryLog.beside?(beside.file), beside.file
+      assert_eq nil, HistoryLog.new(beside.file).header["path"]
     end
   end
 
@@ -304,6 +308,32 @@ class TestHistoryLog < VmaTest
           assert_eq undos, r[:undo], ctx
         end
       end
+    end
+  end
+  # A history moved next to its file drops the path (and an old one that has
+  # a path loses it at the next save); one moved to the data dir gets it.
+  def test_header_path_only_in_the_data_dir
+    Dir.mktmpdir("vma-hist-") do |d|
+      hdir = File.join(d, ".vimamsa")
+      other = File.join(d, "data", "history")
+      old = HistoryLog.new(File.join(other, "x.hist"), path: "/old/a.txt")
+      old.save("a\n")
+      assert_eq "/old/a.txt", old.header["path"]
+      HistoryLog.new(old.file).retarget(File.join(hdir, "a.txt.hist"), "/new/a.txt")
+      assert_eq nil, HistoryLog.new(File.join(hdir, "a.txt.hist")).header["path"]
+      HistoryLog.new(File.join(hdir, "a.txt.hist")).retarget(File.join(other, "y.hist"), "/new/a.txt")
+      assert_eq "/new/a.txt", HistoryLog.new(File.join(other, "y.hist")).header["path"]
+
+      # a history written before this, beside the file with a path in it
+      legacy = File.join(hdir, "b.txt.hist")
+      l = HistoryLog.new(File.join(other, "z.hist"), path: "/old/b.txt")
+      l.save("b\n")
+      FileUtils.mkdir_p(hdir)
+      FileUtils.mv(l.file, legacy)
+      assert_eq "/old/b.txt", HistoryLog.new(legacy).header["path"]
+      HistoryLog.new(legacy).save("b2\n")
+      assert_eq nil, HistoryLog.new(legacy).header["path"]
+      assert_eq "b2\n", HistoryLog.new(legacy).restore[:text]
     end
   end
 end

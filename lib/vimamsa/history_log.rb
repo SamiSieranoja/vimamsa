@@ -17,7 +17,11 @@ module Vimamsa
   #
   # The file: MAGIC, then blocks [length: u32][crc32: u32][type: u8][payload],
   # the CRC over the type and payload:
-  #   header  JSON {"v":1, "path":…, "salt":…}; never encrypted
+  #   header  JSON {"v":1, "path":…, "salt":…}; never encrypted. "path" only
+  #           in the data dir, where the name is a hash and can't tell which
+  #           file it is; beside the file, the name says it, and an absolute
+  #           path would go stale (and give the folder's old location away)
+  #           when the folder is moved or copied.
   #   base    the text at the last save, zlib-compressed
   #   record  JSON; its "k" is the kind:
   #     edit      a new undo step (its changeset in "cs"); clears the redo stack.
@@ -69,8 +73,14 @@ module Vimamsa
       File.join(data_dir, "history", "#{Digest::SHA256.hexdigest(real)}.hist")
     end
 
+    # Whether the history file is kept next to its file (in `.vimamsa/`)
+    def self.beside?(file)
+      File.basename(File.dirname(file)) == ".vimamsa"
+    end
+
     # file: the history file. path: the file it's the history of (kept in the
-    # header). crypt: the Encrypt of an encrypted buffer.
+    # header of a history in the data dir). crypt: the Encrypt of an encrypted
+    # buffer.
     def initialize(file, path: nil, crypt: nil)
       @file = file
       @path = path
@@ -140,7 +150,11 @@ module Vimamsa
       len, _crc, type = data.byteslice(pos, HEADER).unpack("L<L<C")
       return false unless type == T_HEADER && len
       hdr = (JSON.parse(data.byteslice(pos + HEADER, len).force_encoding(Encoding::UTF_8)) rescue {})
-      hdr["path"] = path
+      if self.class.beside?(new_file)
+        hdr.delete("path")
+      else
+        hdr["path"] = path
+      end
       rest = data.byteslice((pos + HEADER + len)..)
       FileUtils.mkdir_p(File.dirname(new_file))
       tmp = "#{new_file}.tmp#{Process.pid}"
@@ -332,7 +346,9 @@ module Vimamsa
         salt = old ? [old].pack("H*") : SecureRandom.random_bytes(16)
       end
       key = salt && @crypt.key_for(salt)
-      hdr = { "v" => VERSION, "path" => @path || header["path"], "salt" => salt&.unpack1("H*") }
+      hdr = { "v" => VERSION }
+      hdr["path"] = @path || header["path"] unless self.class.beside?(@file)
+      hdr["salt"] = salt&.unpack1("H*")
       data = MAGIC + block(T_HEADER, JSON.generate(hdr), key: nil)
       data << block(T_BASE, Zlib::Deflate.deflate(text.b), key: key) if text
       recs.each { |r| data << block(T_RECORD, record_json(r), key: key) }

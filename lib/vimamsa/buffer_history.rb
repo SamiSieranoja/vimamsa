@@ -484,7 +484,7 @@ end
 def history_file_renamed(path, new_path)
   history_files_of(path).each do |f|
     next unless File.exist?(f)
-    target = File.basename(File.dirname(f)) == ".vimamsa" ? HistoryLog.path_for(new_path, location: :beside, data_dir: vma_data_dir) :
+    target = HistoryLog.beside?(f) ? HistoryLog.path_for(new_path, location: :beside, data_dir: vma_data_dir) :
                                                           HistoryLog.path_for(new_path, location: :data_dir, data_dir: vma_data_dir)
     HistoryLog.new(f).retarget(target, File.expand_path(new_path))
   end
