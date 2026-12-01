@@ -534,6 +534,9 @@ clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **File manager: jump labels at list end, key bar, image preview** (2026-12-01, `96d98ef`):
+  easy jump no longer rebuilds the list (that reset the scroll, hiding the labels); a
+  two-row nano-style key summary at the top; the preview pane shows images.
 - **File manager: easy jump only for visible rows** (2026-12-01, `0ca0537`): `, o` then
   `s` labels just the rows scrolled into view (`Browser#easy_jump_visible_range`), so
   labels stay one key for a screenful.
