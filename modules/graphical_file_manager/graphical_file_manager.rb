@@ -19,7 +19,13 @@ module GraphicalFileManager
         path = File.join(dir, name)
         begin
           stat = File.lstat(path)
-          kind = stat.directory? ? :directory : (stat.symlink? ? :symlink : :file)
+          # A symlink takes the kind of its target, so links to directories
+          # can be entered; only a dangling link stays :symlink.
+          kind = if stat.symlink?
+                   File.directory?(path) ? :directory : (File.exist?(path) ? :file : :symlink)
+                 else
+                   stat.directory? ? :directory : :file
+                 end
           Entry.new(path: path, name: name, kind: kind, size: stat.size,
                     mtime: stat.mtime, git_status: git_status(name, tracked),
                     hidden: name.start_with?("."), symlink: stat.symlink?)
@@ -68,6 +74,7 @@ module GraphicalFileManager
         @directory = File.expand_path(directory || buflist.get_last_dir || Dir.pwd)
       end
       @entries = []
+      @entries_by_path = {}
       @marked = Set.new
       @show_hidden = false
       @sort = :name
@@ -100,9 +107,13 @@ module GraphicalFileManager
       @tool_handle = nil
     end
 
-    def load_directory(path)
+    def load_directory(path, select: nil)
       dir = File.expand_path(path)
       @entries = @model.entries(dir, show_hidden: @show_hidden)
+      @entries_by_path = @entries.to_h { |e| [e.path, e] }
+      @initial_path = select if select
+      # A filter typed for one directory rarely fits the next one.
+      @search.text = "" if dir != @directory
       @directory = dir
       @marked.clear
       clear_visual
@@ -129,7 +140,7 @@ module GraphicalFileManager
               else
                 [current_entry&.path].compact
               end
-      paths.filter_map { |path| @entries.find { |e| e.path == path } }
+      paths.filter_map { |path| @entries_by_path[path] }
     end
 
     private
@@ -151,11 +162,11 @@ module GraphicalFileManager
       search_focus.signal_connect("enter") { @search_mode = true }
       search_focus.signal_connect("leave") { @search_mode = false }
       @search.add_controller(search_focus)
-      hidden = Gtk::CheckButton.new
-      hidden.label = "Hidden"
-      hidden.signal_connect("toggled") do
-        @show_hidden = hidden.active?
-        load_directory(@directory)
+      @hidden_toggle = Gtk::CheckButton.new
+      @hidden_toggle.label = "Hidden"
+      @hidden_toggle.signal_connect("toggled") do
+        @show_hidden = @hidden_toggle.active?
+        refresh
       end
       @preview_toggle = Gtk::ToggleButton.new
       @preview_toggle.label = "Preview"
@@ -165,7 +176,7 @@ module GraphicalFileManager
       header.append(up)
       header.append(@path_label)
       header.append(@search)
-      header.append(hidden)
+      header.append(@hidden_toggle)
       header.append(@preview_toggle)
       header.append(help)
       @root.append(header)
@@ -217,7 +228,7 @@ module GraphicalFileManager
       @status = Gtk::Label.new
       @status.xalign = 0
       @root.append(@status)
-      guide = Gtk::Label.new("j/k move   enter open   s jump   v visual   m mark   a action   r rename   p preview   ? help   esc close")
+      guide = Gtk::Label.new("j/k move   enter open   s jump   v visual   m mark   a action   r rename   p preview   . hidden   ? help   esc close")
       guide.xalign = 0
       guide.add_css_class("dim-label")
       @root.append(guide)
@@ -311,6 +322,8 @@ module GraphicalFileManager
       when "a" then show_actions
       when "r" then rename_current
       when "p" then @preview_toggle.active = !@preview_toggle.active?
+      when "." then @hidden_toggle.active = !@hidden_toggle.active?
+      when "R" then refresh
       when "o"
         @pending_order = true
         update_status
@@ -336,6 +349,8 @@ module GraphicalFileManager
 
     def apply_filter
       selected_path = current_entry&.path
+      # The visual anchor is an index into the old list.
+      clear_visual
       q = @search.text.to_s.downcase
       @visible_entries = @entries.select { |e| q.empty? || e.name.downcase.include?(q) }
       @visible_entries = sort_entries(@visible_entries)
@@ -422,40 +437,52 @@ module GraphicalFileManager
 
     def parent_directory
       parent = File.dirname(@directory)
-      load_directory(parent) if parent != @directory
+      load_directory(parent, select: @directory) if parent != @directory
     end
 
     def activate_current
       entry = current_entry
       return unless entry
-      if @visual_active
-        entries = target_entries
-        return activate_entry(entries.first) if entries.size == 1
-        opened_text_file = false
-        entries.each do |selected|
-          if selected.kind == :file && file_is_text_file(selected.path)
-            jump_to_file(selected.path)
-            opened_text_file = true
-          else
-            open_with_default_program(selected.path)
-          end
-        end
-        close if opened_text_file
-        return
-      end
-
+      return open_entries(target_entries) if @visual_active
       activate_entry(entry)
+    end
+
+    # Open several entries at once: text files in the editor, other files
+    # with the default program. Directories are skipped, since only one of
+    # them could be entered.
+    def open_entries(entries)
+      return activate_entry(entries.first) if entries.size == 1
+      opened_text_file = false
+      entries.each do |selected|
+        next if selected.kind == :directory
+        if file_is_text_file(selected.path)
+          jump_to_file(selected.path)
+          opened_text_file = true
+        else
+          launch_external(selected.path)
+        end
+      end
+      close if opened_text_file
     end
 
     def activate_entry(entry)
       if entry.kind == :directory
         load_directory(entry.path)
+      elsif entry.kind == :symlink
+        message("Graphical file manager: #{entry.name} is a broken link")
       elsif file_is_text_file(entry.path)
         jump_to_file(entry.path)
         close
       else
-        open_with_default_program(entry.path)
+        launch_external(entry.path)
       end
+    end
+
+    # xdg-open can block until the program exits; don't freeze the GUI.
+    def launch_external(path)
+      Process.detach(Process.spawn("xdg-open", path, %i[out err] => File::NULL))
+    rescue SystemCallError => e
+      message("Could not open #{path}: #{e.message}")
     end
 
     def toggle_visual
@@ -489,19 +516,39 @@ module GraphicalFileManager
       @visual_anchor = nil
     end
 
+    # All labels have the same length, so none is a prefix of another.
     def easy_jump_labels(count)
-      return EJ_CHARS.first(count) if count <= EJ_CHARS.size
-      EJ_CHARS.product(EJ_CHARS).map(&:join).first(count)
+      length = 1
+      length += 1 while EJ_CHARS.size**length < count
+      labels = EJ_CHARS
+      (length - 1).times { labels = labels.product(EJ_CHARS).map(&:join) }
+      labels.first(count)
+    end
+
+    # Row indexes currently scrolled into view. Falls back to all rows when
+    # the tree is not realized (e.g. not yet shown).
+    def easy_jump_visible_range
+      all = 0..(@visible_entries.size - 1)
+      ok, first, last = @tree.visible_range
+      return all unless ok && first && last
+      a = first.to_s.to_i
+      b = last.to_s.to_i
+      return all if b < a
+      a.clamp(0, all.last)..b.clamp(0, all.last)
+    rescue StandardError
+      all
     end
 
     def easy_jump_start
       return if @visible_entries.empty?
-      labels = easy_jump_labels(@visible_entries.size)
+      range = easy_jump_visible_range
+      labels = easy_jump_labels(range.size)
       @easy_jump_targets = {}
       @easy_jump_labels = {}
-      @visible_entries.each_with_index do |entry, index|
-        @easy_jump_targets[labels[index]] = index
-        @easy_jump_labels[entry.path] = labels[index]
+      range.each_with_index do |index, i|
+        entry = @visible_entries[index]
+        @easy_jump_targets[labels[i]] = index
+        @easy_jump_labels[entry.path] = labels[i]
       end
       @easy_jump_input = ""
       rebuild_store
@@ -577,7 +624,9 @@ module GraphicalFileManager
     end
 
     def directory_preview(path)
-      names = Dir.children(path).reject { |x| x.start_with?(".") }.sort
+      names = Dir.children(path)
+      names = names.reject { |x| x.start_with?(".") } unless @show_hidden
+      names = names.sort
       more = names.size > PREVIEW_MAX_LINES ? "\n[... #{names.size - PREVIEW_MAX_LINES} more]" : ""
       names.first(PREVIEW_MAX_LINES).join("\n") + more
     rescue SystemCallError => e
@@ -600,6 +649,8 @@ module GraphicalFileManager
         a               actions for marks/selection/current entry
         r               rename current entry
         p               preview on/off
+        .               show/hide hidden files
+        R               reload directory
         o f             sort by filename
         o m             sort by modification time
         o s             sort by size (largest first)
@@ -610,19 +661,20 @@ module GraphicalFileManager
         escape          close
 
         Action targets: marks first, then visual range, then current entry.
+        Paste goes into the shown directory.
       HELP
       show_text_window("Graphical File Manager help", text)
     end
 
     def show_actions
       targets = target_entries
-      return message("Graphical file manager: no files selected") if targets.empty?
       win = make_modal_window("File actions")
       box = Gtk::Box.new(:vertical, 6)
       box.margin = 12
-      box.append(Gtk::Label.new("#{targets.size} selected"))
+      clipboard = @cut_paths.any? ? "#{@cut_paths.size} cut" : (@copied_paths.any? ? "#{@copied_paths.size} copied" : nil)
+      box.append(Gtk::Label.new(["#{targets.size} selected", clipboard].compact.join(", ")))
       actions = {
-        "Open" => proc { activate_current },
+        "Open" => proc { open_entries(targets) },
         "Rename" => proc { rename_current },
         "Delete" => proc { confirm_delete(targets) },
         "Cut" => proc { @cut_paths = targets.map(&:path); @copied_paths = []; message("#{targets.size} file(s) cut") },
@@ -633,6 +685,10 @@ module GraphicalFileManager
         "Properties" => proc { show_properties(targets) },
       }
       actions.delete("Rename") if targets.size != 1
+      # An empty directory (or nothing selected) can still be pasted into.
+      actions.select! { |label, _| label == "Paste here" } if targets.empty?
+      actions.delete("Paste here") if @cut_paths.empty? && @copied_paths.empty?
+      return message("Graphical file manager: no files selected") if actions.empty?
       actions.each do |label, callback|
         button = Gtk::Button.new(label: label)
         button.signal_connect("clicked") { win.destroy; run_dialog_callback("gfile #{label}") { callback.call } }
@@ -642,6 +698,7 @@ module GraphicalFileManager
       cancel.signal_connect("clicked") { win.destroy }
       box.append(cancel)
       win.set_child(box)
+      on_submit_escape(win, escape: proc { win.destroy })
       win.show
     end
 
@@ -649,17 +706,21 @@ module GraphicalFileManager
       targets = target_entries
       return message("Graphical file manager: rename requires one selected item") unless targets.size == 1
       entry = targets.first
-      OneInputAction.new(nil, "Rename <b>#{GLib::Markup.escape_text(entry.name)}</b>",
-                         "New name", "Rename", proc { |name| rename_entry(entry, name) }).run
+      OneInputAction.new(nil, "Rename <b>#{CGI.escapeHTML(entry.name)}</b>",
+                         "New name", "Rename", proc { |name| rename_entry(entry, name) },
+                         text: entry.name).run
     end
 
     def rename_entry(entry, name)
       name = name.to_s.strip
-      return message("Graphical file manager: invalid name") if name.empty? || name.include?(File::SEPARATOR)
+      return if name == entry.name
+      if name.empty? || %w[. ..].include?(name) || name.include?(File::SEPARATOR)
+        return message("Graphical file manager: invalid name")
+      end
       destination = File.join(File.dirname(entry.path), name)
-      return message("Graphical file manager: #{destination} already exists") if File.exist?(destination)
-      FileUtils.mv(entry.path, destination)
-      refresh
+      return message("Graphical file manager: #{destination} already exists") if path_exists?(destination)
+      File.rename(entry.path, destination)
+      refresh(select: destination)
     rescue SystemCallError => e
       message("Rename failed: #{e.message}")
     end
@@ -672,50 +733,74 @@ module GraphicalFileManager
 
     def delete_entries(targets)
       targets.each { |e| FileUtils.remove_entry_secure(e.path, false) }
-      refresh
     rescue SystemCallError => e
       message("Delete failed: #{e.message}")
+    ensure
+      # Also after a failure: some of the entries may be gone already.
+      refresh
     end
 
     def paste_here
-      if @cut_paths.any?
-        @cut_paths.each { |path| FileUtils.mv(path, unique_destination(path)) }
-        @cut_paths.clear
-      elsif @copied_paths.any?
-        @copied_paths.each { |path| FileUtils.copy_entry(path, unique_destination(path)) }
-      else
-        return message("Graphical file manager: nothing to paste")
+      cut = @cut_paths.any?
+      sources = cut ? @cut_paths : @copied_paths
+      return message("Graphical file manager: nothing to paste") if sources.empty?
+      if (source = sources.find { |path| inside?(@directory, path) })
+        return message("Graphical file manager: cannot paste #{File.basename(source)} into itself")
       end
-      refresh
-    rescue SystemCallError => e
+      sources.each do |path|
+        next unless path_exists?(path)
+        # Moving into the directory it already is in changes nothing.
+        next if cut && File.dirname(path) == @directory
+        destination = unique_destination(path)
+        cut ? FileUtils.mv(path, destination) : FileUtils.copy_entry(path, destination)
+      end
+      @cut_paths = [] if cut
+    rescue SystemCallError, ArgumentError => e
       message("Paste failed: #{e.message}")
+    ensure
+      refresh
     end
 
-    def unique_destination(source)
-      destination = File.join(@directory, File.basename(source))
-      return destination unless File.exist?(destination)
+    # True when path is directory or somewhere under it.
+    def inside?(path, directory)
+      path = File.expand_path(path)
+      directory = File.expand_path(directory)
+      path == directory || path.start_with?(directory.end_with?("/") ? directory : "#{directory}/")
+    end
+
+    def path_exists?(path)
+      File.exist?(path) || File.symlink?(path)
+    end
+
+    def unique_destination(source, directory = @directory)
+      destination = File.join(directory, File.basename(source))
+      return destination unless path_exists?(destination)
       base = File.basename(source, ".*")
       ext = File.extname(source)
       i = 1
       loop do
-        candidate = File.join(@directory, "#{base}_copy#{i}#{ext}")
-        return candidate unless File.exist?(candidate)
+        candidate = File.join(directory, "#{base}_copy#{i}#{ext}")
+        return candidate unless path_exists?(candidate)
         i += 1
       end
     end
 
     def prompt_zip(targets)
+      default = targets.size == 1 ? "#{targets.first.name}.zip" : "#{File.basename(@directory)}.zip"
       OneInputAction.new(nil, "Create zip archive", "Archive path", "Create",
-                         proc { |path| create_zip(targets, path) }).run
+                         proc { |path| create_zip(targets, path) }, text: default).run
     end
 
     def create_zip(targets, path)
-      destination = File.expand_path(path.to_s, @directory)
       return message("Graphical file manager: archive path is empty") if path.to_s.strip.empty?
-      args = targets.map { |e| File.basename(e.path) }
-      _out, err, status = Open3.capture3("zip", "-r", destination, *args, chdir: @directory)
+      destination = File.expand_path(path.to_s.strip, @directory)
+      # zip appends .zip to a name without an extension.
+      destination += ".zip" if File.extname(destination).empty?
+      # "./" keeps names starting with "-" from being read as options.
+      args = targets.map { |e| "./#{File.basename(e.path)}" }
+      _out, err, status = Open3.capture3("zip", "-r", "-y", destination, *args, chdir: @directory)
       message(status.success? ? "Created #{destination}" : "Zip failed: #{err.strip}")
-      refresh if status.success?
+      refresh(select: destination) if status.success?
     rescue SystemCallError => e
       message("Zip failed: #{e.message}")
     end
@@ -726,10 +811,16 @@ module GraphicalFileManager
     end
 
     def backup_entries(targets, path)
-      destination = File.expand_path(path.to_s)
+      return message("Graphical file manager: destination is empty") if path.to_s.strip.empty?
+      destination = File.expand_path(path.to_s.strip, @directory)
       return message("Graphical file manager: destination is not a directory") unless File.directory?(destination)
-      targets.each { |e| FileUtils.copy_entry(e.path, File.join(destination, e.name)) }
+      if (target = targets.find { |e| e.kind == :directory && inside?(destination, e.path) })
+        return message("Graphical file manager: cannot back up #{target.name} into itself")
+      end
+      # Never overwrite an earlier backup.
+      targets.each { |e| FileUtils.copy_entry(e.path, unique_destination(e.path, destination)) }
       message("Backed up #{targets.size} item(s) to #{destination}")
+      refresh if destination == @directory
     rescue SystemCallError => e
       message("Backup failed: #{e.message}")
     end
@@ -759,8 +850,9 @@ module GraphicalFileManager
       win.show
     end
 
-    def refresh
-      load_directory(@directory)
+    # Reload, keeping the cursor on the same entry when it still exists.
+    def refresh(select: nil)
+      load_directory(@directory, select: select || current_entry&.path)
     end
 
     def set_sort(order)

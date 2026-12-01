@@ -313,4 +313,136 @@ class TestGraphicalFileManager < VmaTest
       vma.buffers.set_current_buffer(previous_buffer)
     end
   end
+  def test_symlink_to_directory_can_be_entered
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      Dir.mkdir(File.join(dir, "real"))
+      File.write(File.join(dir, "real", "inner"), "x")
+      File.symlink(File.join(dir, "real"), File.join(dir, "link"))
+      File.symlink(File.join(dir, "missing"), File.join(dir, "broken"))
+      entries = Vimamsa::GraphicalFileManager::DirectoryModel.new.entries(dir)
+      kinds = entries.to_h { |e| [e.name, e.kind] }
+      assert_eq :directory, kinds["link"]
+      assert_eq :symlink, kinds["broken"]
+      assert_eq true, entries.find { |e| e.name == "link" }.symlink
+
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      browser.send(:select_index, browser.send(:instance_variable_get, :@visible_entries).index { |e| e.name == "link" })
+      browser.handle_key("l")
+      assert_eq File.join(dir, "link"), browser.directory
+      assert_eq ["inner"], browser.entries.map(&:name)
+    end
+  end
+
+  def test_parent_directory_selects_directory_left
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[a b c].each { |name| Dir.mkdir(File.join(dir, name)) }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(File.join(dir, "c"))
+      browser.handle_key("h")
+      assert_eq dir, browser.directory
+      assert_eq "c", browser.current_entry.name
+    end
+  end
+
+  def test_easy_jump_labels_only_visible_rows
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      (1..50).each { |i| File.write(File.join(dir, format("f%02d", i)), "x") }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      tree = browser.instance_variable_get(:@tree)
+      def tree.visible_range
+        [true, Gtk::TreePath.new("10"), Gtk::TreePath.new("19")]
+      end
+      browser.handle_key("s")
+      targets = browser.instance_variable_get(:@easy_jump_targets)
+      assert_eq (10..19).to_a, targets.values.sort
+      assert_eq 1, targets.keys.map(&:size).uniq.first
+      label, index = targets.to_a.last
+      label.each_char { |key| browser.handle_key(key.downcase) }
+      assert_eq index, browser.send(:current_index)
+    end
+  end
+
+  def test_easy_jump_labels_are_unique_for_many_entries
+    load_module
+    browser = Vimamsa::GraphicalFileManager::Browser.new(Dir.pwd)
+    [1, 26, 27, 676, 677, 2000].each do |count|
+      labels = browser.send(:easy_jump_labels, count)
+      assert_eq count, labels.size
+      assert_eq count, labels.uniq.size
+      assert_eq 1, labels.map(&:size).uniq.size
+    end
+  end
+
+  def test_paste_refuses_directory_into_itself_and_cut_into_same_dir_is_noop
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      sub = File.join(dir, "sub")
+      Dir.mkdir(sub)
+      File.write(File.join(dir, "f.txt"), "f")
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+
+      browser.instance_variable_set(:@copied_paths, [sub])
+      browser.send(:load_directory, sub)
+      browser.send(:paste_here)
+      assert_eq [], Dir.children(sub)
+
+      browser.send(:load_directory, dir)
+      browser.instance_variable_set(:@copied_paths, [])
+      browser.instance_variable_set(:@cut_paths, [File.join(dir, "f.txt")])
+      browser.send(:paste_here)
+      assert_eq %w[f.txt sub], Dir.children(dir).sort
+      assert_eq [], browser.instance_variable_get(:@cut_paths)
+
+      browser.instance_variable_set(:@cut_paths, [File.join(dir, "f.txt")])
+      browser.send(:load_directory, sub)
+      browser.send(:paste_here)
+      assert_eq ["f.txt"], Dir.children(sub)
+      assert_eq "f.txt", browser.current_entry.name
+    end
+  end
+
+  def test_rename_keeps_cursor_on_renamed_entry
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[a b c].each { |name| File.write(File.join(dir, name), name) }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      browser.handle_key("j")
+      entry = browser.current_entry
+      browser.send(:rename_entry, entry, "zz")
+      assert_eq %w[a c zz], browser.entries.map(&:name)
+      assert_eq "zz", browser.current_entry.name
+      browser.send(:rename_entry, browser.current_entry, "..")
+      assert_eq %w[a c zz], Dir.children(dir).sort
+    end
+  end
+
+  def test_hidden_toggle_key_keeps_cursor
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[a b .h].each { |name| File.write(File.join(dir, name), name) }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      browser.handle_key("j")
+      browser.handle_key(".")
+      assert_eq %w[.h a b], browser.entries.map(&:name)
+      assert_eq "b", browser.current_entry.name
+    end
+  end
+  def test_rename_dialog_prefills_current_name
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      File.write(File.join(dir, "a<b>.txt"), "a")
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      dialog = nil
+      original = Vimamsa::OneInputAction.instance_method(:run)
+      Vimamsa::OneInputAction.define_method(:run) { dialog = self; original.bind(self).call }
+      browser.handle_key("r")
+      assert dialog, "rename dialog did not open"
+      assert_eq "a<b>.txt", dialog.instance_variable_get(:@entry1).text
+      dialog.instance_variable_get(:@window).destroy
+    ensure
+      Vimamsa::OneInputAction.define_method(:run, original) if original
+    end
+  end
 end

@@ -145,6 +145,7 @@ class OneInputAction
     if opt[:hide]
       @entry1.visibility = false
     end
+    @entry1.text = opt[:text].to_s if opt[:text]
 
     button.signal_connect "clicked" do
       callback.call(@entry1.text)
