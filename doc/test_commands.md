@@ -242,7 +242,8 @@ GTK and no Ruby:
 
 ```sh
 scripts/appimage/build.sh                       # HEAD; VMA_REF=WORKTREE for uncommitted changes
-scripts/appimage/smoke_test.sh build/appimage/Vimamsa-<version>-x86_64.AppImage
+scripts/appimage/smoke_test.sh build/appimage-gtk-new/Vimamsa-<version>-gtk4.22-x86_64.AppImage
+SMOKE_BASE=ubuntu:22.04 scripts/appimage/smoke_test.sh <AppImage>   # the oldest it runs on
 SMOKE_TESTS="tests/test_undo.rb" scripts/appimage/smoke_test.sh <AppImage>
 ```
 

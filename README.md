@@ -36,9 +36,10 @@ On the first start it adds Vimamsa to the application menu. If you move the
 file, start it once from the new place to update the menu entry. To update, download the new
 version over the old file.
 
-Requirements: x86_64 Linux with glibc 2.39 or newer: Ubuntu 24.04, Linux Mint 22,
-Fedora 40, Debian 13, Arch, openSUSE Tumbleweed or newer. On an older system it
-stops at start with `GLIBC_2.39 not found`; use the gem install below instead.
+Requirements: x86_64 Linux with glibc 2.35 or newer: Ubuntu 22.04, Linux Mint 21,
+Debian 12, Fedora 36, Arch, openSUSE Tumbleweed or newer. It bundles GTK 4.22. On an
+older system it stops at start with `GLIBC_2.35 not found`; use the gem install
+below instead.
 If your home directory is mounted `noexec`, move the file to a place where programs
 can run.
 

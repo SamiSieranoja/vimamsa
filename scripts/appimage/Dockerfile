@@ -1,4 +1,6 @@
-# Build environment for the Vimamsa AppImage (see doc/done/appimage.md).
+# Build environment for the alternative Vimamsa AppImage
+# (scripts/appimage/build.sh --gtk-system, doc/done/appimage.md; the default and
+# released one is Dockerfile.gtk-new).
 # Ubuntu 24.04: the bundle carries this GTK (4.14) and needs glibc >= 2.39.
 FROM ubuntu:24.04
 

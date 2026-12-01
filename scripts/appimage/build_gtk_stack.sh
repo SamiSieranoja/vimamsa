@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds a newer GTK stack from source into $PREFIX (default /opt/gtk), for the
-# optional "gtk-new" AppImage (Dockerfile.gtk-new, doc/done/appimage.md).
+# default ("gtk-new") AppImage (Dockerfile.gtk-new, doc/done/appimage.md).
 # Run in the container with the names of the parts to build, in order, e.g.
 #   build_gtk_stack.sh wayland wayland-protocols glib-bootstrap gobject-introspection glib
 # (Dockerfile.gtk-new gives each part its own layer, so a failed build doesn't

@@ -1,8 +1,8 @@
-# Build environment for the OPTIONAL "gtk-new" Vimamsa AppImage
-# (scripts/appimage/build.sh --gtk-new, doc/done/appimage.md).
+# Build environment for the default ("gtk-new", released) Vimamsa AppImage
+# (scripts/appimage/build.sh, doc/done/appimage.md).
 # Ubuntu 22.04, so the bundle needs glibc >= 2.35, with GTK 4.22 and the
-# libraries it needs built from source into /opt/gtk. The default AppImage is
-# built from ./Dockerfile (Ubuntu 24.04, its own GTK 4.14) and is unchanged.
+# libraries it needs built from source into /opt/gtk. The alternative build
+# (build.sh --gtk-system) uses ./Dockerfile: Ubuntu 24.04 and its own GTK 4.14.
 FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive

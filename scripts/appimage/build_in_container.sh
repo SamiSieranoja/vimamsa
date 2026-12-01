@@ -1,7 +1,8 @@
 #!/bin/bash
-# Builds build/appimage/Vimamsa-<version>-x86_64.AppImage inside the container
-# from scripts/appimage/Dockerfile. Started by scripts/appimage/build.sh, which
-# mounts the repository read-only at /src and build/appimage at /build.
+# Builds the AppImage inside the container from scripts/appimage/Dockerfile.gtk-new
+# (default) or Dockerfile (--gtk-system). Started by scripts/appimage/build.sh, which
+# mounts the repository read-only at /src and build/appimage-gtk-new (or
+# build/appimage) at /build.
 #
 #   VMA_REF       git ref to build (default HEAD), or WORKTREE for HEAD plus uncommitted
 #                 changes and new files under lib/ modules/ exe/ tests/
@@ -9,9 +10,9 @@
 #                 release is taken (3.4, or 3 = the default: the newest 3.x.y), see
 #                 resolve_ruby.sh. The download is checked against the SHA-256 of
 #                 the ruby-lang.org index. The build is cached in /build/cache.
-#   VMA_GTK_PREFIX  set only by Dockerfile.gtk-new (the optional build, see
+#   VMA_GTK_PREFIX  set only by Dockerfile.gtk-new (the default build, see
 #                 doc/done/appimage.md): the GTK stack built from source
-#                 there. Unset (the default build), nothing below changes.
+#                 there. Unset (the --gtk-system build), nothing below changes.
 set -euo pipefail
 
 RUBY_SPEC="${RUBY_VERSION:-3}"

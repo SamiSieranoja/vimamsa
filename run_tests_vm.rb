@@ -14,7 +14,7 @@
 #   ./run_tests_vm.rb                         # full suite
 #   ./run_tests_vm.rb undo                    # tests/test_undo.rb only
 #   FORCE_PROVISION=1 ./run_tests_vm.rb       # re-run apt provisioning
-#   ./run_tests_vm.rb --appimage build/appimage/Vimamsa-0.1.28-x86_64.AppImage [filter]
+#   ./run_tests_vm.rb --appimage build/appimage-gtk-new/Vimamsa-0.1.28-gtk4.22-x86_64.AppImage [filter]
 #                                             # test that AppImage (its own code)
 #   ./run_tests_vm.rb --appimage-dev FILE.AppImage [filter]
 #                                             # this tree's code on its runtime

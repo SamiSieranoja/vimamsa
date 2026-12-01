@@ -2,9 +2,9 @@
 # Run an AppImage on a clean Ubuntu 24.04 (no GTK, no Ruby, no typelibs) in
 # Docker, with only the libraries any desktop provides (the ones the bundle
 # leaves to the host), and run a few test files with it.
-#   scripts/appimage/smoke_test.sh build/appimage/Vimamsa-0.1.27-x86_64.AppImage
-# SMOKE_BASE=ubuntu:22.04 tests on 22.04 instead (for the optional gtk-new
-# AppImage, which needs glibc >= 2.35; doc/done/appimage.md).
+#   scripts/appimage/smoke_test.sh build/appimage-gtk-new/Vimamsa-0.1.27-gtk4.22-x86_64.AppImage
+# SMOKE_BASE=ubuntu:22.04 tests on 22.04 instead (the oldest the default gtk-new
+# AppImage runs on, glibc >= 2.35; doc/done/appimage.md).
 set -euo pipefail
 APPIMAGE="$(realpath "$1")"
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"

@@ -66,7 +66,7 @@ The page is organized (`doc/done/key_bindings_page.md`). Left:
 ### AppImage on non-Ubuntu distros
 
 The AppImage is built and released (`doc/done/appimage.md`). It runs on any distro
-with glibc ≥ 2.39, but the editor itself still assumes Ubuntu in two places:
+with glibc ≥ 2.35 (the GTK 4.22 build, default since 2026-12-01), but the editor itself still assumes Ubuntu in two places:
 - **Terminal:** "Execute line in terminal" runs a hardcoded `gnome-terminal`
   (`terminal.rb`), which KDE, Xfce and most non-GNOME setups don't have. Add a
   `cnf.terminal.command` setting with auto-detection, in this order: `$TERMINAL`,
@@ -90,7 +90,7 @@ with glibc ≥ 2.39, but the editor itself still assumes Ubuntu in two places:
 
 Testing: a CI smoke test matrix in containers (`fedora:40`, `debian:trixie`,
 `archlinux`, `opensuse/tumbleweed`, `ubuntu:24.04`; `--appimage-extract-and-run`
-because containers have no FUSE), plus a `debian:bookworm` job expected to fail with
+because containers have no FUSE), plus a `debian:bullseye` job expected to fail with
 the glibc error. By hand once per release: Fedora (SELinux), a KDE desktop (desktop
 integration, input methods, terminal detection), Arch.
 

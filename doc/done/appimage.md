@@ -1,8 +1,8 @@
 # Vimamsa as an AppImage
 
 Done 2026-11-19 (`24a1a88` code changes, `bc43676` the build, `1192898` CI and
-release), plus the optional GTK 4.22 build on Ubuntu 22.04 (2026-11-24,
-`6e1015b`..`b9c0999`). Code: `scripts/appimage/`, `.github/workflows/appimage.yml`,
+release), plus the GTK 4.22 build on Ubuntu 22.04 (2026-11-24,
+`6e1015b`..`b9c0999`), the default and released one since 2026-12-01. Code: `scripts/appimage/`, `.github/workflows/appimage.yml`,
 `lib/vimamsa/appimage_env.rb`. Tests: `tests/test_bundling.rb`,
 `scripts/appimage/smoke_test.sh`.
 
@@ -25,27 +25,33 @@ clangd, git, the terminal program, ollama, piper, the dictation worker.
 
 ### Which distros it runs on
 
-The default build is made on Ubuntu 24.04, so it needs **glibc ≥ 2.39**:
+The default (released) build is made on Ubuntu 22.04 with GTK 4.22 built from
+source, so it needs **glibc ≥ 2.35**:
 
 | Distro | Runs? |
 |---|---|
-| Ubuntu 24.04+, Mint 22+, Pop!_OS 24.04, elementary OS 8, KDE neon | ✅ |
-| Fedora 40+ (also Silverblue / Kinoite), Debian 13, openSUSE Leap 16, RHEL / Alma / Rocky 10 | ✅ |
+| Ubuntu 22.04+, Mint 21+, Pop!_OS 22.04+, elementary OS 7+, KDE neon | ✅ |
+| Fedora 36+ (also Silverblue / Kinoite), Debian 12+, openSUSE Leap 16, RHEL / Alma / Rocky 10 | ✅ |
 | Arch, Manjaro, EndeavourOS, openSUSE Tumbleweed, Gentoo, Void (glibc) | ✅ |
-| Ubuntu 22.04, Debian 12, Leap 15.6, RHEL 9 | ❌ (the gtk-new build below, or `gem install`) |
+| Ubuntu 20.04, Debian 11, Leap 15.6, RHEL 9 | ❌ (`gem install`) |
 | NixOS | needs `appimage-run` |
 | musl distros (Alpine, Void-musl) | ❌ |
 
-On a too-old glibc it stops at once with `version 'GLIBC_2.39' not found`.
+On a too-old glibc it stops at once with `version 'GLIBC_2.35' not found`. The
+`--gtk-system` build (Ubuntu 24.04, GTK 4.14) needs glibc ≥ 2.39.
 
 ## How the build works
 
 `scripts/appimage/build.sh` (host, Docker) runs `build_in_container.sh` in the
-Ubuntu 24.04 image from `scripts/appimage/Dockerfile`. Output:
-`build/appimage/Vimamsa-<version>-x86_64.AppImage`, about 92 MB (249 MB unpacked). It
-builds the committed `HEAD` (`VMA_REF` picks another ref, `VMA_REF=WORKTREE` includes
-uncommitted changes). Ruby and appimagetool are cached in `build/appimage/cache`, so a
-rebuild takes about 3 minutes.
+Ubuntu 22.04 image from `scripts/appimage/Dockerfile.gtk-new` (GTK 4.22 from source,
+see "The GTK 4.22 build" below). Output:
+`build/appimage-gtk-new/Vimamsa-<version>-gtk4.22-x86_64.AppImage`, about 103 MB.
+`build.sh --gtk-system` builds on Ubuntu 24.04 with its own GTK 4.14
+(`scripts/appimage/Dockerfile`) into `build/appimage/Vimamsa-<version>-x86_64.AppImage`,
+about 92 MB (249 MB unpacked); the two keep separate caches, since a Ruby built on
+24.04 needs glibc 2.39. It builds the committed `HEAD` (`VMA_REF` picks another ref,
+`VMA_REF=WORKTREE` includes uncommitted changes). Ruby and appimagetool are cached in
+`<output dir>/cache`, so a rebuild takes about 3 minutes once the image exists.
 
 - **Ruby:** the newest 3.x release by default (`RUBY_VERSION` pins one,
   `resolve_ruby.sh`, checked against the ruby-lang.org SHA-256 index), built with
@@ -88,17 +94,21 @@ started from the AppImage (restart, tests) goes through AppRun
 ### CI and release
 
 `.github/workflows/appimage.yml`: on a `vX.Y.Z` tag (matching `version.rb`) it
-builds, runs `smoke_test.sh` in a clean `ubuntu:24.04` container (no GTK or Ruby, only
-what a desktop has), signs a build provenance attestation and attaches
-`Vimamsa-x86_64.AppImage` and its `.sha256` to the release. Run by hand it only builds
+builds the default (GTK 4.22) AppImage, runs `smoke_test.sh` in clean `ubuntu:22.04`
+and `ubuntu:24.04` containers (no GTK or Ruby, only what a desktop has), signs a build
+provenance attestation and attaches `Vimamsa-<version>-x86_64.AppImage` (the
+`-gtk4.22` dropped), `Vimamsa-x86_64.AppImage` and their `.sha256` to the release.
+The build image's layers, above all the GTK stack (30–60 min to build), are kept in
+the Actions cache (`VMA_DOCKER_CACHE=gha`: buildx with `type=gha`); the job timeout
+allows the first, uncached build. Run by hand it only builds
 and tests. appimagetool and the type-2 runtime are pinned by SHA-256.
 
-## Optional build: GTK 4.22 on Ubuntu 22.04
+## The GTK 4.22 build on Ubuntu 22.04 (default)
 
-`scripts/appimage/build.sh --gtk-new` (or `VMA_APPIMAGE_VARIANT=gtk-new`) builds a
-second AppImage, `build/appimage-gtk-new/Vimamsa-<version>-gtk4.22-x86_64.AppImage`
-(about 103 MB). It needs only **glibc ≥ 2.35** (Ubuntu 22.04+, Debian 12+, Fedora
-36+). The default build is unchanged, and CI builds only the default one.
+`scripts/appimage/build.sh` (also `--gtk-new`, or `VMA_APPIMAGE_VARIANT=gtk-new`)
+builds `build/appimage-gtk-new/Vimamsa-<version>-gtk4.22-x86_64.AppImage` (about
+103 MB). It needs only **glibc ≥ 2.35** (Ubuntu 22.04+, Debian 12+, Fedora 36+).
+Made the default and the released build on 2026-12-01; until then it was optional.
 
 - **Base Ubuntu 22.04**, with the GTK stack built from source into `/opt/gtk`
   (`Dockerfile.gtk-new`, `build_gtk_stack.sh`, its own cached Docker stage, 30–60 min
@@ -134,8 +144,11 @@ Found and fixed while building it:
   clang-format, a terminal, `bash -c`) work as they do without it. Flatpak would
   need a `flatpak-spawn --host` wrapper around every command; not planned now.
 - **Default build on Ubuntu 24.04** (2026-11-19): it bundles the GTK (4.14) the
-  editor is developed and tested with, and fractional scaling works. 22.04 users have
-  the gtk-new build or `gem install`.
+  editor is developed and tested with, and fractional scaling works.
+- **Default build: GTK 4.22 on Ubuntu 22.04** (2026-12-01): a newer GTK and older
+  distros (glibc 2.35) at once. The cost: no GStreamer media backend in GTK, so audio
+  playback through `Gtk::MediaFile` isn't available (see above). The 24.04 build is
+  kept as `build.sh --gtk-system`.
 
 ## Tests
 

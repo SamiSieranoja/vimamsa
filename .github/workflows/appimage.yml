@@ -1,4 +1,5 @@
-# Builds the AppImage on GitHub's runners (scripts/appimage, doc/done/appimage.md).
+# Builds the AppImage on GitHub's runners (scripts/appimage, doc/done/appimage.md):
+# the default build, Ubuntu 22.04 with GTK 4.22 built from source (glibc >= 2.35).
 # - Push a tag vX.Y.Z (matching lib/vimamsa/version.rb): build, test on a clean
 #   Ubuntu, sign a build provenance attestation and attach the AppImage to the
 #   GitHub release for that tag.
@@ -19,7 +20,7 @@ permissions:
 jobs:
   appimage:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 150   # the first build of the GTK stack; cached after
     steps:
       - uses: actions/checkout@v4
         with:
@@ -45,24 +46,35 @@ jobs:
       # restores the older cache (appimagetool) and the build drops the old Ruby.
       - uses: actions/cache@v4
         with:
-          path: build/appimage/cache
-          key: appimage-cache-ruby-${{ steps.ruby.outputs.version }}-${{ hashFiles('scripts/appimage/Dockerfile', 'scripts/appimage/build_in_container.sh') }}
-          restore-keys: appimage-cache-
+          path: build/appimage-gtk-new/cache
+          key: appimage-gtk-new-cache-ruby-${{ steps.ruby.outputs.version }}-${{ hashFiles('scripts/appimage/Dockerfile.gtk-new', 'scripts/appimage/build_gtk_stack.sh', 'scripts/appimage/build_in_container.sh') }}
+          restore-keys: appimage-gtk-new-cache-
+
+      # The build image's layers (above all the GTK stack built from source,
+      # 30-60 min) are kept in the Actions cache: buildx with type=gha, which
+      # needs the runtime token exported to the shell.
+      - uses: docker/setup-buildx-action@v3
+      - uses: crazy-max/ghaction-github-runtime@v3
 
       - name: Build
-        run: RUBY_VERSION=${{ steps.ruby.outputs.version }} scripts/appimage/build.sh
+        run: VMA_DOCKER_CACHE=gha RUBY_VERSION=${{ steps.ruby.outputs.version }} scripts/appimage/build.sh
+
+      - name: Test on a clean Ubuntu 22.04
+        run: SMOKE_BASE=ubuntu:22.04 scripts/appimage/smoke_test.sh build/appimage-gtk-new/Vimamsa-*-x86_64.AppImage
 
       - name: Test on a clean Ubuntu 24.04
-        run: scripts/appimage/smoke_test.sh build/appimage/Vimamsa-*-x86_64.AppImage
+        run: scripts/appimage/smoke_test.sh build/appimage-gtk-new/Vimamsa-*-x86_64.AppImage
 
-      # The file with its version (Vimamsa-0.1.28-x86_64.AppImage), and the
-      # same file under one name for every release, so the README can link to
+      # The file with its version (Vimamsa-0.1.28-x86_64.AppImage; the build's
+      # -gtk4.22 is dropped, there's one build per release), and the same file
+      # under one name for every release, so the README can link to
       # releases/latest/download/Vimamsa-x86_64.AppImage
       - name: Name the files
         run: |
           mkdir -p dist
-          f=$(ls build/appimage/Vimamsa-*-x86_64.AppImage)
-          cp "$f" dist/
+          f=$(ls build/appimage-gtk-new/Vimamsa-*-x86_64.AppImage)
+          v=$(ruby -Ilib -e 'require "vimamsa/version"; print Vimamsa::VERSION')
+          cp "$f" "dist/Vimamsa-$v-x86_64.AppImage"
           cp "$f" dist/Vimamsa-x86_64.AppImage
           (cd dist && for a in *.AppImage; do sha256sum "$a" > "$a.sha256"; done)
 
@@ -88,7 +100,7 @@ jobs:
           \`Vimamsa-x86_64.AppImage\` is the same file under the name every release has
           (the README links to the latest one).
 
-          Needs x86_64 Linux with glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Debian 13 or newer).
+          Needs x86_64 Linux with glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora 36 or newer). Bundles GTK 4.22.
 
           Built by GitHub Actions from this tag. To check that the file came from this repository's workflow:
           \`gh attestation verify Vimamsa-$v-x86_64.AppImage --repo $GITHUB_REPOSITORY\`"
