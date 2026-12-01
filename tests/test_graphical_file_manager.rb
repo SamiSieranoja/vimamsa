@@ -364,6 +364,118 @@ class TestGraphicalFileManager < VmaTest
     end
   end
 
+  def test_easy_jump_labels_stay_visible_at_end_of_long_list
+    load_module
+    browser = nil
+    pump = lambda do
+      deadline = Time.now + 0.5
+      while Time.now < deadline
+        GLib::MainContext.default.iteration(false) || sleep(0.01)
+      end
+    end
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      (1..234).each { |i| File.write(File.join(dir, format("f%03d", i)), "x") }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir).run
+      tree = browser.instance_variable_get(:@tree)
+      browser.send(:select_index, 233)
+      pump.call
+      ok, = tree.visible_range
+      skip "file list not realized" unless ok
+      browser.handle_key("s")
+      pump.call
+      targets = browser.instance_variable_get(:@easy_jump_targets)
+      assert targets.values.include?(233), "last row has no label: #{targets.values.minmax.inspect}"
+      _ok, first, last = tree.visible_range
+      shown = first.to_s.to_i..last.to_s.to_i
+      assert targets.values.all? { |i| shown.include?(i) },
+             "labels #{targets.values.minmax.inspect} not in view #{shown}"
+    ensure
+      browser&.close
+    end
+  end
+
+  def test_preview_shows_images
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      pb = GdkPixbuf::Pixbuf.new(colorspace: :rgb, has_alpha: false, bits_per_sample: 8, width: 7, height: 5)
+      pb.fill!(0xff0000ff)
+      pb.save(File.join(dir, "a.png"), "png")
+      File.write(File.join(dir, "b.txt"), "hello\n")
+      File.write(File.join(dir, "c.gif"), "not really a gif")
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      picture = browser.instance_variable_get(:@preview_picture)
+      text = browser.instance_variable_get(:@preview).buffer
+      browser.handle_key("p")
+      assert_eq true, picture.visible?
+      assert_eq 7, picture.paintable.width
+      assert text.text.include?("7 x 5 px"), text.text
+      browser.handle_key("j")
+      assert_eq false, picture.visible?
+      assert text.text.include?("hello"), text.text
+      browser.handle_key("j") # undecodable image falls back to the file preview
+      assert_eq false, picture.visible?
+      assert text.text.include?("not really a gif"), text.text
+    end
+  end
+
+  def test_key_summary_is_two_rows_above_the_list
+    load_module
+    browser = Vimamsa::GraphicalFileManager::Browser.new(Dir.pwd)
+    root = browser.instance_variable_get(:@root)
+    children = []
+    child = root.first_child
+    while child
+      children << child
+      child = child.next_sibling
+    end
+    grid = children.find { |c| c.is_a?(Gtk::Grid) }
+    assert grid, "no key summary grid"
+    assert_eq 1, children.index(grid), "key summary should be right below the header"
+    assert_eq 2, Vimamsa::GraphicalFileManager::Browser::KEY_SUMMARY.size
+    assert grid.get_child_at(0, 1), "second row missing"
+  end
+
+  def test_preview_shows_images
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      pb = GdkPixbuf::Pixbuf.new(colorspace: :rgb, has_alpha: false, bits_per_sample: 8, width: 7, height: 5)
+      pb.fill!(0xff0000ff)
+      pb.save(File.join(dir, "a.png"), "png")
+      File.write(File.join(dir, "b.txt"), "hello\n")
+      File.write(File.join(dir, "c.gif"), "not really a gif")
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      picture = browser.instance_variable_get(:@preview_picture)
+      text = browser.instance_variable_get(:@preview).buffer
+      browser.handle_key("p")
+      assert_eq true, picture.visible?
+      assert_eq 7, picture.paintable.width
+      assert text.text.include?("7 x 5 px"), text.text
+      browser.handle_key("j")
+      assert_eq false, picture.visible?
+      assert text.text.include?("hello"), text.text
+      browser.handle_key("j") # undecodable image falls back to the file preview
+      assert_eq false, picture.visible?
+      assert text.text.include?("not really a gif"), text.text
+    end
+  end
+
+  def test_key_summary_is_two_rows_above_the_list
+    load_module
+    browser = Vimamsa::GraphicalFileManager::Browser.new(Dir.pwd)
+    root = browser.instance_variable_get(:@root)
+    children = []
+    child = root.first_child
+    while child
+      children << child
+      child = child.next_sibling
+    end
+    grid = children.find { |c| c.is_a?(Gtk::Grid) }
+    assert grid, "no key summary grid"
+    assert_eq 1, children.index(grid), "key summary should be right below the header"
+    assert_eq 2, Vimamsa::GraphicalFileManager::Browser::KEY_SUMMARY.size
+    assert grid.get_child_at(0, 1), "second row missing"
+  end
+
   def test_easy_jump_labels_are_unique_for_many_entries
     load_module
     browser = Vimamsa::GraphicalFileManager::Browser.new(Dir.pwd)

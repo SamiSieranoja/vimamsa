@@ -180,6 +180,8 @@ module GraphicalFileManager
       header.append(@preview_toggle)
       header.append(help)
       @root.append(header)
+      guide = key_summary
+      @root.append(guide)
 
       body = Gtk::Box.new(:horizontal, 8)
       body.vexpand = true
@@ -222,16 +224,22 @@ module GraphicalFileManager
       @preview_scroll.hexpand = true
       @preview_scroll.vexpand = true
       @preview_scroll.set_child(@preview)
-      @preview_scroll.visible = false
-      body.append(@preview_scroll)
+      @preview_picture = Gtk::Picture.new
+      @preview_picture.can_shrink = true
+      @preview_picture.content_fit = :contain if @preview_picture.respond_to?(:content_fit=)
+      @preview_picture.hexpand = true
+      @preview_picture.vexpand = true
+      @preview_picture.visible = false
+      @preview_pane = Gtk::Box.new(:vertical, 4)
+      @preview_pane.hexpand = true
+      @preview_pane.append(@preview_scroll)
+      @preview_pane.append(@preview_picture)
+      @preview_pane.visible = false
+      body.append(@preview_pane)
 
       @status = Gtk::Label.new
       @status.xalign = 0
       @root.append(@status)
-      guide = Gtk::Label.new("j/k move   enter open   s jump   v visual   m mark   a action   r rename   p preview   . hidden   ? help   esc close")
-      guide.xalign = 0
-      guide.add_css_class("dim-label")
-      @root.append(guide)
 
       apply_editor_theme(@root, body, list_scroll, @tree,
                          @preview_scroll, @preview, @status, guide)
@@ -265,6 +273,29 @@ module GraphicalFileManager
         widget.style_context.add_provider(@theme_css,
                                           Gtk::StyleProvider::PRIORITY_APPLICATION)
       end
+    end
+
+    KEY_SUMMARY = [
+      [["j/k", "move"], ["h", "up dir"], ["l", "open"], ["s", "jump"],
+       ["v", "visual"], ["m", "mark"], ["/", "filter"], ["?", "help"]],
+      [["a", "actions"], ["r", "rename"], ["p", "preview"], [".", "hidden"],
+       ["o", "order"], ["G/gg", "end/top"], ["R", "refresh"], ["esc", "close"]],
+    ].freeze
+
+    # Two rows of the most used keys, like nano's shortcut bar.
+    def key_summary
+      grid = Gtk::Grid.new
+      grid.column_spacing = 14
+      grid.row_spacing = 2
+      KEY_SUMMARY.each_with_index do |row, r|
+        row.each_with_index do |(key, desc), c|
+          label = Gtk::Label.new
+          label.xalign = 0
+          label.markup = "<b>#{CGI.escapeHTML(key)}</b> #{CGI.escapeHTML(desc)}"
+          grid.attach(label, c, r, 1, 1)
+        end
+      end
+      grid
     end
 
     def add_column(title, id, expand)
@@ -551,8 +582,17 @@ module GraphicalFileManager
         @easy_jump_labels[entry.path] = labels[i]
       end
       @easy_jump_input = ""
-      rebuild_store
+      update_easy_jump_column
       update_status
+    end
+
+    # Set only the label column. Rebuilding the store would reset the scroll
+    # position, moving the labelled rows out of view.
+    def update_easy_jump_column
+      @store.each do |_model, path, iter|
+        entry = @visible_entries[path.to_s.to_i]
+        iter[COL_EJ] = easy_jump_markup(entry && @easy_jump_labels&.[](entry.path))
+      end
     end
 
     def easy_jump_input(key)
@@ -577,7 +617,7 @@ module GraphicalFileManager
       @easy_jump_targets = nil
       @easy_jump_labels = nil
       @easy_jump_input = ""
-      rebuild_store if rebuild && @store
+      update_easy_jump_column if rebuild && @store
       update_status if rebuild && @status
     end
 
@@ -597,14 +637,38 @@ module GraphicalFileManager
     end
 
     def toggle_preview(show)
-      @preview_scroll.visible = show
+      @preview_pane.visible = show
       update_preview if show
       @tree.grab_focus
     end
 
+    PREVIEW_IMAGE_EXT = /\.(png|jpe?g|gif|bmp|webp|svg|tiff?|ico|xpm|tga)\z/i
+
     def update_preview
       entry = current_entry
-      @preview.buffer.text = entry ? preview_text(entry) : ""
+      image = entry && preview_image?(entry) && preview_texture(entry.path)
+      if image
+        @preview.buffer.text = "#{entry.path}\n#{human_size(entry.size)}  #{image.width} x #{image.height} px"
+        @preview_picture.paintable = image
+      else
+        @preview.buffer.text = entry ? preview_text(entry) : ""
+        @preview_picture.paintable = nil
+      end
+      @preview_picture.visible = !!image
+      # The text is only a two-line caption above an image.
+      @preview_scroll.vexpand = !image
+    end
+
+    def preview_image?(entry)
+      entry.kind != :directory && entry.name.match?(PREVIEW_IMAGE_EXT) &&
+        File.file?(entry.path) && File.readable?(entry.path)
+    end
+
+    # nil when the file can't be decoded (it is then previewed as a file).
+    def preview_texture(path)
+      Gdk::Texture.new(GdkPixbuf::Pixbuf.new(file: path))
+    rescue StandardError
+      nil
     end
 
     def preview_text(entry)
