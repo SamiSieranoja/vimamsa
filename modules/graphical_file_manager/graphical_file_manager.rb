@@ -97,7 +97,7 @@ module GraphicalFileManager
       end
       @tool_handle.on_close do
         leave_key_mode
-        GraphicalFileManager.browser_closed(self)
+        GraphicalFileManager.browser_closed(self) unless @putting_aside
       end
       enter_key_mode
       self
@@ -107,6 +107,22 @@ module GraphicalFileManager
       leave_key_mode
       @tool_handle&.close(reason: :action)
       @tool_handle = nil
+    end
+
+    def shown?
+      !@tool_handle.nil?
+    end
+
+    # Hide, keeping the state, like leaving a buffer: tab (buf.switch.last)
+    # in the buffer shown next brings the file manager back.
+    def put_aside
+      leave_key_mode
+      @putting_aside = true
+      @tool_handle&.close(reason: :action)
+      @tool_handle = nil
+      vma.gui.suspend_editor_tool(proc { GraphicalFileManager.resume(self) })
+    ensure
+      @putting_aside = false
     end
 
     def load_directory(path, select: nil)
@@ -208,8 +224,11 @@ module GraphicalFileManager
         # its native multi-row range.
         iter = @visual_active ? nil : @tree.selection.selected
         @cursor_index = @store.get_path(iter).to_s.to_i if iter
-        update_preview if @preview_toggle.active?
-        update_status
+        # An exception escaping this GTK handler would quit the editor.
+        run_dialog_callback("gfile selection") do
+          update_preview if @preview_toggle.active?
+          update_status
+        end
       end
       list_scroll = Gtk::ScrolledWindow.new
       list_scroll.hexpand = true
@@ -279,7 +298,7 @@ module GraphicalFileManager
 
     KEY_SUMMARY = [
       [["j/k", "move"], ["h", "up dir"], ["l", "open"], ["s", "jump"],
-       ["v", "visual"], ["m", "mark"], ["/", "filter"], ["?", "help"]],
+       ["v", "visual"], ["m", "mark"], ["/", "search"], ["f", "filter"], ["?", "help"]],
       [["a", "actions"], ["r", "rename"], ["yy", "copy"], ["p", "paste"], [".", "hidden"],
        ["o", "order"], ["G/gg", "end/top"], ["R", "refresh"], ["esc", "close"]],
     ].freeze
@@ -367,6 +386,30 @@ module GraphicalFileManager
       @search.grab_focus
     end
 
+    # Like / in a buffer: jump to the next entry whose name contains the
+    # text (case-insensitive unless it has an uppercase letter); n/N repeat.
+    def start_search
+      OneInputAction.new(nil, "", "Search:", "search", proc { |text| search_entries(text) }).run
+    end
+
+    def search_entries(text)
+      text = text.to_s
+      return if text.empty?
+      @search_regex = Regexp.new(Regexp.escape(text), text.match?(/\p{Upper}/) ? nil : Regexp::IGNORECASE)
+      search_jump(1)
+    end
+
+    # Jump to the next (direction 1) or previous (-1) match, wrapping around.
+    def search_jump(direction)
+      return message("Graphical file manager: no search") unless @search_regex
+      count = @visible_entries.size
+      step = (1..count).map { |i| (current_index + direction * i) % count }
+      index = step.find { |i| @visible_entries[i].name.match?(@search_regex) }
+      return message("Graphical file manager: no match for #{@search_regex.source}") unless index
+      select_index(index)
+      update_status
+    end
+
     def apply_filter
       selected_path = current_entry&.path
       # The visual anchor is an index into the old list.
@@ -397,10 +440,19 @@ module GraphicalFileManager
       { "untracked" => 0, "tracked" => 1, nil => 2, "" => 2 }.fetch(status, 1)
     end
 
+    # Clearing the store resets the view's scroll position, so when the row
+    # count is unchanged (marks, visual range, jump labels) the rows are
+    # rewritten in place and the view stays still.
     def rebuild_store
-      @store.clear
+      in_place = @store.iter_n_children(nil) == @visible_entries.size
+      @store.clear unless in_place
+      iter = in_place ? @store.iter_first : nil
       @visible_entries.each_with_index do |entry, i|
-        iter = @store.append
+        if in_place
+          iter.next! unless i.zero?
+        else
+          iter = @store.append
+        end
         jump_label = @easy_jump_labels&.[](entry.path)
         marker = if @marked.include?(entry.path)
                    "✓ "
@@ -482,7 +534,7 @@ module GraphicalFileManager
           launch_external(selected.path)
         end
       end
-      close if opened_text_file
+      put_aside if opened_text_file
     end
 
     def activate_entry(entry)
@@ -492,7 +544,7 @@ module GraphicalFileManager
         message("Graphical file manager: #{entry.name} is a broken link")
       elsif file_is_text_file(entry.path)
         jump_to_file(entry.path)
-        close
+        put_aside
       else
         launch_external(entry.path)
       end
@@ -672,7 +724,8 @@ module GraphicalFileManager
       info = "#{entry.path}\n#{entry.kind}  #{human_size(stat.size)}  #{stat.mtime}\n\n"
       return info + directory_preview(entry.path) if entry.kind == :directory
       return info + "[not a regular readable file]" unless File.file?(entry.path) && File.readable?(entry.path)
-      data = File.open(entry.path, "rb") { |f| f.read(PREVIEW_MAX_BYTES) }.to_s
+      # read returns nil for an empty file, and nil.to_s is frozen.
+      data = +(File.open(entry.path, "rb") { |f| f.read(PREVIEW_MAX_BYTES) }.to_s)
       data.force_encoding("UTF-8")
       data = data.scrub("") if File.size(entry.path) > PREVIEW_MAX_BYTES && !data.valid_encoding?
       return info + "[binary file]" if !data.valid_encoding? || data.include?("\0")
@@ -707,6 +760,7 @@ module GraphicalFileManager
         V               select all visible entries
         m               mark/unmark and move down
         a               actions for marks/selection/current entry
+                        (each action has a key, e.g. d delete, q cancel)
         r               rename current entry
         yy              copy: path to clipboard, file to paste with p
         p               paste the copied (or cut) files here
@@ -718,8 +772,10 @@ module GraphicalFileManager
         o s             sort by size (largest first)
         o g             sort by Git status (untracked first)
         o p             preview on/off
-        /               focus filter
+        /               search names, n / N next / previous match
+        f               focus filter
         ?               this help
+        tab             back to the buffer (tab there returns here)
         escape          close
 
         Action targets: marks first, then visual range, then current entry.
@@ -733,35 +789,84 @@ module GraphicalFileManager
       win = make_modal_window("File actions")
       box = Gtk::Box.new(:vertical, 6)
       box.margin = 12
-      clipboard = @cut_paths.any? ? "#{@cut_paths.size} cut" : (@copied_paths.any? ? "#{@copied_paths.size} copied" : nil)
-      box.append(Gtk::Label.new(["#{targets.size} selected", clipboard].compact.join(", ")))
+      actions_header_lines(targets).each do |line|
+        label = Gtk::Label.new(line)
+        label.xalign = 0
+        box.append(label)
+      end
+      # label => [key, callback]; the key runs the action without the mouse.
       actions = {
-        "Open" => proc { open_entries(targets) },
-        "Rename" => proc { rename_current },
-        "Delete" => proc { confirm_delete(targets) },
-        "Cut" => proc { set_file_clipboard(cut: targets.map(&:path)); message("#{targets.size} file(s) cut") },
-        "Copy" => proc { yank_paths(targets) },
-        "Paste here" => proc { paste_here },
-        "Zip…" => proc { prompt_zip(targets) },
-        "Backup…" => proc { prompt_backup(targets) },
-        "Properties" => proc { show_properties(targets) },
+        "Open" => ["o", proc { open_entries(targets) }],
+        "Rename" => ["r", proc { rename_current }],
+        "Delete" => ["d", proc { confirm_delete(targets) }],
+        "Cut" => ["x", proc { set_file_clipboard(cut: targets.map(&:path)); message("#{targets.size} file(s) cut") }],
+        "Copy" => ["y", proc { yank_paths(targets) }],
+        "Paste here" => ["p", proc { paste_here }],
+        "Zip…" => ["z", proc { prompt_zip(targets) }],
+        "Backup…" => ["b", proc { prompt_backup(targets) }],
+        "Properties" => ["i", proc { show_properties(targets) }],
       }
       actions.delete("Rename") if targets.size != 1
       # An empty directory (or nothing selected) can still be pasted into.
       actions.select! { |label, _| label == "Paste here" } if targets.empty?
       actions.delete("Paste here") if @cut_paths.empty? && @copied_paths.empty?
       return message("Graphical file manager: no files selected") if actions.empty?
-      actions.each do |label, callback|
-        button = Gtk::Button.new(label: label)
-        button.signal_connect("clicked") { win.destroy; run_dialog_callback("gfile #{label}") { callback.call } }
-        box.append(button)
+      run_action = proc do |label|
+        win.destroy
+        run_dialog_callback("gfile #{label}") { actions[label][1].call }
       end
-      cancel = Gtk::Button.new(label: "Cancel")
-      cancel.signal_connect("clicked") { win.destroy }
-      box.append(cancel)
+      actions.each do |label, (key, _)|
+        box.append(action_button(key, label) { run_action.call(label) })
+      end
+      box.append(action_button("q", "Cancel") { win.destroy })
       win.set_child(box)
-      on_submit_escape(win, escape: proc { win.destroy })
+      by_key = actions.to_h { |label, (key, _)| [key, label] }
+      @actions_key = proc do |char|
+        if char == "q"
+          win.destroy
+          true
+        elsif (label = by_key[char])
+          run_action.call(label)
+          true
+        end
+      end
+      on_submit_escape(win, escape: proc { win.destroy }) do |keyval|
+        @actions_key.call((Gdk::Keyval.to_unicode(keyval).chr(Encoding::UTF_8) rescue nil))
+      end
       win.show
+    end
+
+    # "Target: ..." says what the actions apply to (marks, visual range or
+    # the current entry); "Clipboard: ..." is what Paste here would paste.
+    def actions_header_lines(targets)
+      target = if targets.empty?
+                 "nothing"
+               elsif @marked.any?
+                 "#{targets.size} marked"
+               elsif @visual_active && @visual_anchor
+                 "#{targets.size} in visual range"
+               else
+                 targets.first.name
+               end
+      lines = ["Target: #{target}"]
+      cut = @cut_paths.any?
+      paths = cut ? @cut_paths : @copied_paths
+      if paths.any?
+        what = paths.size == 1 ? File.basename(paths.first) : "#{paths.size} files"
+        lines << "Clipboard: #{what} (#{cut ? "cut" : "copied"})"
+      end
+      lines
+    end
+
+    # A left-aligned button reading "<key>   <label>", the key in bold.
+    def action_button(key, label, &callback)
+      text = Gtk::Label.new
+      text.set_markup("<b>#{CGI.escapeHTML(key)}</b>   #{CGI.escapeHTML(label)}")
+      text.xalign = 0
+      button = Gtk::Button.new
+      button.set_child(text)
+      button.signal_connect("clicked") { callback.call }
+      button
     end
 
     def rename_current
@@ -995,9 +1100,13 @@ module GraphicalFileManager
     ["gfile.sort_size", ["o s"], [:set_sort, :size], "Sort by size (largest first)"],
     ["gfile.sort_git", ["o g"], [:set_sort, :git], "Sort by Git status (untracked first)"],
     ["gfile.toggle_preview", ["o p"], [:flip_preview], "Preview on/off"],
-    ["gfile.filter", ["/"], [:start_filter], "Focus the filter"],
+    ["gfile.search", ["/"], [:start_search], "Search entry names"],
+    ["gfile.search_next", ["n"], [:search_jump, 1], "Next search match"],
+    ["gfile.search_prev", ["N"], [:search_jump, -1], "Previous search match"],
+    ["gfile.filter", ["f"], [:start_filter], "Focus the filter"],
     ["gfile.help", ["?"], [:show_help], "Help"],
     ["gfile.escape", ["esc"], [:escape], "Leave visual mode, or close"],
+    ["gfile.put_aside", ["tab"], [:put_aside], "Back to the buffer; tab there returns here"],
   ].freeze
 
   class << self
@@ -1011,7 +1120,9 @@ module GraphicalFileManager
     end
 
     def open
-      if @browser
+      if @browser && !@browser.shown?
+        resume(@browser)
+      elsif @browser
         @browser.close
         @browser = nil
       else
@@ -1023,6 +1134,13 @@ module GraphicalFileManager
     def close
       @browser&.close
       @browser = nil
+    end
+
+    # Show a put-aside browser again, as it was left.
+    def resume(browser)
+      vma.gui.forget_suspended_tool
+      @browser = browser
+      @browser = nil unless browser.run
     end
 
     def browser_closed(browser)
@@ -1045,6 +1163,7 @@ def graphical_file_manager_init
 end
 
 def graphical_file_manager_disable
+  vma.gui.forget_suspended_tool
   GraphicalFileManager.close
   unbindkey "C , o"
   unbindkey "gfile", include_child_nodes: true

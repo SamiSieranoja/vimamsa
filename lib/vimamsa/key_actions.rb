@@ -435,7 +435,7 @@ reg_act("macro.run", proc { |c| vma.macro.run_macro(c) }, "Run macro <char>")
 reg_act("macro.save", proc { vma.macro.save }, "Save the recorded and named macros")
 reg_act("macro.save.a", proc { vma.macro.save_macro("a") }, "Save macro a as a Ruby file")
 
-reg_act("buf.switch.last", proc { bufs.switch_to_last_buf }, "Switch to the last used buffer")
+reg_act("buf.switch.last", proc { vma.gui.resume_suspended_tool || bufs.switch_to_last_buf }, "Switch to the last used buffer")
 reg_act("buf.close.scrap", proc { bufs.close_scrap_buffers }, "Close all buffers that have no file")
 reg_act("buf.list.save", proc { save_buffer_list }, "Save the list of open buffers")
 reg_act("buf.list.load", proc { load_buffer_list }, "Open the saved list of buffers")

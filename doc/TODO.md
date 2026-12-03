@@ -29,6 +29,12 @@ typing in them isn't in the key log and can't be recorded in a demo. Give the co
 line its own mode on the form field machinery, put the calculator entries in form
 mode, then remove `notify_entry_focus`. Plan: `doc/form_input_plan.md`.
 
+### Run a macro on each line of a selection
+
+There should be a way to run a recorded macro once for every line in the visual
+selection (like Vim's `:'<,'>normal @q`): the cursor at the start of each line, in
+order, as one undo step.
+
 ### Faster startup
 
 Items 1 and 2 of `doc/startup_speed_plan.md` are done (red-colors loaded on first use,

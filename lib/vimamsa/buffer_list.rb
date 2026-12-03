@@ -116,6 +116,7 @@ class BufferList
       vma.buf.mode_stack = vma.kbd.default_mode_stack.clone
     end
     return if !@h[idx]
+    vma.gui&.forget_suspended_tool
     vma.buf = bu = @h[idx]
     update_last_dir(vma.buf)
     @current_buf = idx

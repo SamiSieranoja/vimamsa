@@ -121,7 +121,7 @@ class TestGraphicalFileManager < VmaTest
       opened = []
       closed = false
       browser.define_singleton_method(:jump_to_file) { |path| opened << path }
-      browser.define_singleton_method(:close) { closed = true }
+      browser.define_singleton_method(:put_aside) { closed = true }
 
       browser.handle_key("v")
       browser.handle_key("j")
@@ -265,7 +265,7 @@ class TestGraphicalFileManager < VmaTest
       %w[a b c].each { |name| File.write(File.join(dir, name), name) }
       browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
 
-      assert_eq true, browser.handle_key("/")
+      assert_eq true, browser.handle_key("f")
       assert_eq false, browser.handle_key("j")
       assert_eq 0, browser.send(:current_index)
       assert_eq true, browser.handle_key("esc")
@@ -588,6 +588,144 @@ class TestGraphicalFileManager < VmaTest
       dialog.instance_variable_get(:@window).destroy
     ensure
       Vimamsa::OneInputAction.define_method(:run, original) if original
+    end
+  end
+
+  def test_actions_dialog_runs_action_by_key
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      File.write(File.join(dir, "a"), "a")
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      confirmed = nil
+      original = Vimamsa::Gui.method(:confirm)
+      Vimamsa::Gui.define_singleton_method(:confirm) { |title, *_rest, **_kw| confirmed = title }
+      browser.handle_key("a")
+      assert browser.instance_variable_get(:@actions_key).call("d"), "d was not handled"
+      assert_eq "Delete 1 selected item(s)?", confirmed
+      browser.handle_key("a")
+      assert !browser.instance_variable_get(:@actions_key).call("w"), "unbound key was handled"
+      assert browser.instance_variable_get(:@actions_key).call("q"), "q did not cancel"
+    ensure
+      Vimamsa::Gui.define_singleton_method(:confirm, original) if original
+    end
+  end
+
+  def test_actions_header_names_target_and_clipboard
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[a b c].each { |name| File.write(File.join(dir, name), name) }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      browser.send(:set_file_clipboard)
+      header = proc { browser.send(:actions_header_lines, browser.target_entries) }
+      assert_eq ["Target: a"], header.call
+      browser.handle_key("m")
+      browser.handle_key("m")
+      assert_eq ["Target: 2 marked"], header.call
+      browser.send(:set_file_clipboard, copied: [File.join(dir, "c")])
+      assert_eq ["Target: 2 marked", "Clipboard: c (copied)"], header.call
+      browser.send(:set_file_clipboard, cut: [File.join(dir, "a"), File.join(dir, "b")])
+      assert_eq "Clipboard: 2 files (cut)", header.call.last
+    end
+  ensure
+    Vimamsa::GraphicalFileManager.file_clipboard = [[], []]
+  end
+
+  def test_preview_of_empty_file
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      File.write(File.join(dir, "empty"), "")
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      text = browser.send(:preview_text, browser.current_entry)
+      assert text.start_with?(File.join(dir, "empty")), "unexpected preview: #{text}"
+    end
+  end
+
+  def test_slash_searches_names_and_n_repeats
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[apple banana cherry grape Pineapple].each { |name| File.write(File.join(dir, name), name) }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      dialog = nil
+      original = Vimamsa::OneInputAction.instance_method(:run)
+      Vimamsa::OneInputAction.define_method(:run) { dialog = self; original.bind(self).call }
+      browser.handle_key("/")
+      assert dialog, "search prompt did not open"
+      dialog.instance_variable_get(:@window).destroy
+      # Starts after the cursor (apple), case-insensitive for lowercase text.
+      browser.send(:search_entries, "apple")
+      assert_eq "Pineapple", browser.current_entry.name
+      browser.handle_key("n")
+      assert_eq "apple", browser.current_entry.name, "n should wrap around"
+      browser.handle_key("N")
+      assert_eq "Pineapple", browser.current_entry.name
+      # Uppercase makes it case-sensitive.
+      browser.send(:search_entries, "P")
+      assert_eq "Pineapple", browser.current_entry.name
+      browser.handle_key("n")
+      assert_eq "Pineapple", browser.current_entry.name
+      assert_eq 5, browser.entries.size, "search must not filter the list"
+    ensure
+      Vimamsa::OneInputAction.define_method(:run, original) if original
+    end
+  end
+
+  def test_mark_updates_rows_in_place
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[a b c].each { |name| File.write(File.join(dir, name), name) }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      store = browser.instance_variable_get(:@store)
+      deleted = 0
+      store.signal_connect("row-deleted") { deleted += 1 }
+      browser.handle_key("m")
+      assert_eq 0, deleted, "marking must not rebuild the list (it resets the scroll)"
+      assert_eq "✓ a", store.get_value(store.iter_first, 0)
+      assert_eq "b", browser.current_entry.name
+      browser.handle_key("v")
+      browser.handle_key("j")
+      assert_eq 0, deleted
+    end
+  end
+
+  def test_tab_switches_between_buffer_and_file_manager
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[a b c].each { |name| File.write(File.join(dir, name), name) }
+      File.write(File.join(dir, "d.txt"), "text\n")
+      Vimamsa::GraphicalFileManager.close
+      act("gfile.open")
+      browser = Vimamsa::GraphicalFileManager.browser
+      assert browser, "file manager did not open (tool active: #{vma.gui.editor_tool&.id.inspect})"
+      browser.load_directory(dir)
+      browser.handle_key("j")
+      browser.handle_key("m")
+      buffer = vma.buf
+
+      browser.handle_key("tab")
+      assert_eq false, vma.gui.editor_tool_active?
+      assert vma.buf.equal?(buffer), "tab should show the buffer under the file manager"
+      act("buf.switch.last")
+      assert vma.gui.editor_tool_active?("graphical_file_manager"), "tab did not return"
+      assert Vimamsa::GraphicalFileManager.browser.equal?(browser), "state was not kept"
+      assert_eq "c", browser.current_entry.name
+      assert browser.marked.include?(File.join(dir, "b")), "marks were lost"
+
+      # Opening a file makes the file manager the previous "buffer".
+      browser.handle_key("G")
+      browser.handle_key("enter")
+      assert_eq File.join(dir, "d.txt"), vma.buf.fname
+      act("buf.switch.last")
+      assert vma.gui.editor_tool_active?("graphical_file_manager")
+      browser.handle_key("tab")
+      assert_eq File.join(dir, "d.txt"), vma.buf.fname
+
+      # A buffer switch elsewhere forgets it: tab is then the usual switch.
+      bufs.set_current_buffer(buffer.id)
+      act("buf.switch.last")
+      assert_eq false, vma.gui.editor_tool_active?
+      assert_eq File.join(dir, "d.txt"), vma.buf.fname
+    ensure
+      Vimamsa::GraphicalFileManager.close
     end
   end
 end

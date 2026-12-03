@@ -486,6 +486,26 @@ class VMAgui
     @editor_tool
   end
 
+  # An editor tool put aside (e.g. the file manager after tab) is the
+  # "previous buffer": buf.switch.last calls resume to bring it back. Any
+  # buffer switch forgets it, as it then is no longer the previous one.
+  def suspend_editor_tool(resume)
+    @suspended_tool = resume
+  end
+
+  def forget_suspended_tool
+    @suspended_tool = nil
+  end
+
+  # true when a put-aside tool was brought back
+  def resume_suspended_tool
+    resume = @suspended_tool
+    @suspended_tool = nil
+    return false unless resume
+    resume.call
+    true
+  end
+
   # While keys pass through to a widget (@kbd_passthrough, e.g. a terminal
   # in interactive mode), a proc called with (keyval, :key_press/:key_release)
   # for each key, so the widget's owner can catch its own way out (ctrl!)
