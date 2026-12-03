@@ -509,6 +509,7 @@ class VMAgui
   # While keys pass through to a widget (@kbd_passthrough, e.g. a terminal
   # in interactive mode), a proc called with (keyval, :key_press/:key_release)
   # for each key, so the widget's owner can catch its own way out (ctrl!)
+  # Key releases also get the modifier state (Gdk::ModifierType).
   attr_accessor :passthrough_watch
 
   def kbd_passthrough=(on)
@@ -716,7 +717,7 @@ class VMAgui
     press.signal_connect "key-released" do |gesture, keyval, keycode, y|
       next false if @entry_has_focus
       if @kbd_passthrough
-        @passthrough_watch&.call(keyval, :key_release)
+        @passthrough_watch&.call(keyval, :key_release, y)
         next false
       end
       next true if DemoPlayer.blocks_input?

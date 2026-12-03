@@ -292,8 +292,11 @@ class RunJob
     @interactive = true
     vma.gui.kbd_passthrough = true
     last = nil
-    vma.gui.passthrough_watch = proc do |keyval, ev|
-      ctrl = [Gdk::Keyval::KEY_Control_L, Gdk::Keyval::KEY_Control_R].include?(keyval)
+    vma.gui.passthrough_watch = proc do |keyval, ev, state = nil|
+      ctrl = [Gdk::Keyval::KEY_Control_L, Gdk::Keyval::KEY_Control_R].include?(keyval) ||
+             # Caps Lock remapped to Control (e.g. in GNOME Tweaks) still sends
+             # Caps_Lock, with Control in the state on release (key_names.rb)
+             (keyval == Gdk::Keyval::KEY_Caps_Lock && state&.control_mask?)
       if ev == :key_press
         last = keyval
       elsif ctrl && last == keyval

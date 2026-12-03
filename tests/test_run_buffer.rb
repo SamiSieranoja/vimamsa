@@ -267,4 +267,25 @@ class TestRunBuffer < VmaTest
   ensure
     g.toggle_two_column if !was && g.two_column
   end
+
+  # Caps Lock remapped to Control sends Caps_Lock, with Control in the state
+  # on release: its tap leaves interactive mode. A plain Caps Lock doesn't.
+  def test_caps_lock_as_ctrl_leaves_interactive_mode
+    load_module
+    job = term_run("sleep 30", cwd: Dir.tmpdir)
+    drain_idle
+    act("term.run.interactive")
+    assert_eq true, job.interactive?
+    caps = Gdk::Keyval::KEY_Caps_Lock
+    vma.gui.passthrough_watch.call(caps, :key_press)
+    vma.gui.passthrough_watch.call(caps, :key_release, Gdk::ModifierType.new(0))
+    drain_idle
+    assert_eq true, job.interactive?, "plain caps lock must not leave"
+    vma.gui.passthrough_watch.call(caps, :key_press)
+    vma.gui.passthrough_watch.call(caps, :key_release, Gdk::ModifierType::CONTROL_MASK)
+    drain_idle
+    assert_eq false, job.interactive?
+    job.kill
+    assert wait_until { !job.running? }
+  end
 end
