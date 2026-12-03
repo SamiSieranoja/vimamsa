@@ -262,20 +262,33 @@ class Buffer < String
     true
   end
 
+  # The whole word under the cursor (letters, digits, _) is incremented the
+  # same way whichever of its characters the cursor is on: var17 -> var18,
+  # true -> false (flip_term). Off a word, or nothing to increment: no change.
   def increment_current_word()
     debug "increment_current_word", 2
     p = @pos
     return if !is_legal_pos(p)
-    (word, range) = get_word_in_pos(p, boundary: :word2)
-    if x = flip_term(word)
-      rep = x  
-    else
-      num = word.to_i
-      num += 1
-      rep = num.to_s
-    end
+    range = word_range_at(p)
+    return message("No word under the cursor") if range.nil?
+    word = self[range]
+    rep = flip_term(word)
+    return message("Nothing to increment in '#{word}'") if rep.nil?
     debug [word, range].to_s, 2
     replace_range(range, rep)
+  end
+
+  WORD_CHAR = /[[:alnum:]_]/
+
+  # Range of the run of word characters around pos, or nil when pos is not on
+  # one.
+  def word_range_at(pos)
+    return nil unless self[pos]&.match?(WORD_CHAR)
+    first = pos
+    first -= 1 while first > 0 && self[first - 1].match?(WORD_CHAR)
+    last = pos
+    last += 1 while last + 1 < size && self[last + 1].match?(WORD_CHAR)
+    first..last
   end
 
   def complete_current_word(rep)
