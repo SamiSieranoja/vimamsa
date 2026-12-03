@@ -1290,6 +1290,13 @@ class Buffer < String
       open_new_file(word)
     elsif wtype == :file
       open_with_default_program(word)
+    elsif wtype == :directory
+      # The graphical file manager module, when it is enabled
+      if vma.actions.include?("gfile.open")
+        GraphicalFileManager.open_directory(word)
+      else
+        open_with_default_program(word)
+      end
     elsif wtype == :hpt_link
       open_new_file(word)
     elsif wtype == :help
@@ -1375,6 +1382,9 @@ class Buffer < String
     wtype = nil
     if is_url(word)
       wtype = :url
+    elsif is_existing_file(path) && File.directory?(path)
+      wtype = :directory
+      word = path
     elsif is_existing_file(path)
       message("PATH:'#{word}'")
       # if vma.can_open_extension?(path)

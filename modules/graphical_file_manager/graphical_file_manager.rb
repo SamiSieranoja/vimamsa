@@ -336,6 +336,12 @@ module GraphicalFileManager
         return true
       end
       enter_key_mode
+      # With a selection (visual range or marks) one y copies it; yy is for
+      # the single current entry, as in a buffer.
+      if key == "y" && (@visual_active || @marked.any?) && !@easy_jump_targets
+        yank_paths
+        return true
+      end
       vma.kbd.match_key_conf(key, nil, :key_press)
       true
     end
@@ -763,6 +769,7 @@ module GraphicalFileManager
                         (each action has a key, e.g. d delete, q cancel)
         r               rename current entry
         yy              copy: path to clipboard, file to paste with p
+                        (y alone with a visual range or marks)
         p               paste the copied (or cut) files here
                         (a copy with _copy1 etc. if the name is taken)
         .               show/hide hidden files
@@ -1134,6 +1141,14 @@ module GraphicalFileManager
     def close
       @browser&.close
       @browser = nil
+    end
+
+    # Open (or move the open one to) directory, e.g. enter on a path in a buffer.
+    def open_directory(path)
+      vma.gui.forget_suspended_tool
+      close
+      browser = Browser.new(path)
+      @browser = browser if browser.run
     end
 
     # Show a put-aside browser again, as it was left.

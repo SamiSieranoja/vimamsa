@@ -532,7 +532,7 @@ class TestGraphicalFileManager < VmaTest
     Vimamsa::GraphicalFileManager.file_clipboard = [[], []]
   end
 
-  def test_yy_in_visual_mode_copies_all_selected_paths
+  def test_single_y_copies_visual_range_and_marks
     load_module
     Dir.mktmpdir("vimamsa-gfile-") do |dir|
       %w[a b c].each { |name| File.write(File.join(dir, name), name) }
@@ -540,9 +540,18 @@ class TestGraphicalFileManager < VmaTest
       browser.handle_key("v")
       browser.handle_key("j")
       browser.handle_key("y")
-      browser.handle_key("y")
       assert_eq [File.join(dir, "a"), File.join(dir, "b")].join("\n"), vma.clipboard.get
       assert_eq 1, browser.send(:target_entries).size, "visual mode should end"
+      # The next y starts yy again (no selection left).
+      browser.handle_key("y")
+      assert_eq [File.join(dir, "a"), File.join(dir, "b")].join("\n"), vma.clipboard.get
+      browser.handle_key("y")
+      assert_eq File.join(dir, "b"), vma.clipboard.get
+
+      browser.handle_key("m")
+      browser.handle_key("y")
+      assert_eq File.join(dir, "b"), vma.clipboard.get
+      assert_eq 0, browser.marked.size, "marks should be cleared after copying"
     end
   ensure
     Vimamsa::GraphicalFileManager.file_clipboard = [[], []]
@@ -724,6 +733,23 @@ class TestGraphicalFileManager < VmaTest
       act("buf.switch.last")
       assert_eq false, vma.gui.editor_tool_active?
       assert_eq File.join(dir, "d.txt"), vma.buf.fname
+    ensure
+      Vimamsa::GraphicalFileManager.close
+    end
+  end
+
+  def test_enter_on_directory_path_opens_file_manager
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      sub = File.join(dir, "sub")
+      Dir.mkdir(sub)
+      File.write(File.join(sub, "x"), "x")
+      vma.buf.set_content("see #{sub} here\n")
+      vma.buf.set_pos(6)
+      act("jump.line")
+      assert vma.gui.editor_tool_active?("graphical_file_manager"), "file manager did not open"
+      assert_eq sub, Vimamsa::GraphicalFileManager.browser.directory
+      assert_eq "x", Vimamsa::GraphicalFileManager.browser.current_entry.name
     ensure
       Vimamsa::GraphicalFileManager.close
     end
