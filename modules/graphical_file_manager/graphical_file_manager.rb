@@ -81,10 +81,8 @@ module GraphicalFileManager
       @visual_anchor = nil
       @visual_active = false
       @cursor_index = 0
-      @cut_paths = []
-      @copied_paths = []
-      @pending_g = false
-      @pending_order = false
+      # Cut/copied files survive closing the manager, to paste after reopening it
+      @cut_paths, @copied_paths = GraphicalFileManager.file_clipboard
       @search_mode = false
       build_widget
       load_directory(@directory)
@@ -97,12 +95,16 @@ module GraphicalFileManager
         message("Another editor tool is already open")
         return nil
       end
-      @tool_handle.on_close { GraphicalFileManager.browser_closed(self) }
+      @tool_handle.on_close do
+        leave_key_mode
+        GraphicalFileManager.browser_closed(self)
+      end
+      enter_key_mode
       self
     end
 
     def close
-      easy_jump_cancel
+      leave_key_mode
       @tool_handle&.close(reason: :action)
       @tool_handle = nil
     end
@@ -278,7 +280,7 @@ module GraphicalFileManager
     KEY_SUMMARY = [
       [["j/k", "move"], ["h", "up dir"], ["l", "open"], ["s", "jump"],
        ["v", "visual"], ["m", "mark"], ["/", "filter"], ["?", "help"]],
-      [["a", "actions"], ["r", "rename"], ["p", "preview"], [".", "hidden"],
+      [["a", "actions"], ["r", "rename"], ["yy", "copy"], ["p", "paste"], [".", "hidden"],
        ["o", "order"], ["G/gg", "end/top"], ["R", "refresh"], ["esc", "close"]],
     ].freeze
 
@@ -305,78 +307,65 @@ module GraphicalFileManager
       @tree.append_column(column)
     end
 
+    # Keys are matched by the key binding tree, in mode "gfile" (KEY_ACTIONS).
+    # Only the filter entry reads keys itself: false lets GTK give them to it.
     def handle_key(key)
       if @search_mode
-        case key
-        when "esc"
-          @search_mode = false
-          @tree.grab_focus
-          return true
-        when "enter"
-          @search_mode = false
-          @tree.grab_focus
-          return true
-        else
-          return false
-        end
-      end
-      if @easy_jump_targets
-        return easy_jump_input(key)
-      end
-      if @pending_order
-        @pending_order = false
-        case key
-        when "m" then set_sort(:mtime)
-        when "f" then set_sort(:name)
-        when "s" then set_sort(:size)
-        when "g" then set_sort(:git)
-        when "p" then @preview_toggle.active = !@preview_toggle.active?
-        end
-        update_status
+        return false unless %w[esc enter].include?(key)
+        @search_mode = false
+        @tree.grab_focus
         return true
       end
-      if @pending_g
-        @pending_g = false
-        return select_index(0) || true if key == "g"
-      end
-      case key
-      when "j", "down" then move(1)
-      when "k", "up" then move(-1)
-      when "g" then @pending_g = true
-      when "G" then select_index(@visible_entries.size - 1)
-      when "h", "left" then parent_directory
-      when "l", "right", "enter" then activate_current
-      when "s" then easy_jump_start
-      when "v" then toggle_visual
-      when "V" then select_all_visual
-      when "m" then toggle_mark
-      when "a" then show_actions
-      when "r" then rename_current
-      when "p" then @preview_toggle.active = !@preview_toggle.active?
-      when "." then @hidden_toggle.active = !@hidden_toggle.active?
-      when "R" then refresh
-      when "o"
-        @pending_order = true
-        update_status
-      when "/"
-        @search_mode = true
-        @search.grab_focus
-      when "?" then show_help
-      when "esc"
-        if @visual_active
-          index = current_index
-          clear_visual
-          rebuild_store
-          select_index(index)
-          update_status
-        else
-          close
-        end
-      else return false
-      end
+      enter_key_mode
+      vma.kbd.match_key_conf(key, nil, :key_press)
       true
     end
     public :handle_key
+
+    # The gfile.* actions act on the browser that last got a key
+    def enter_key_mode
+      GraphicalFileManager.key_target = self
+      return if vma.kbd.get_mode == :gfile
+      @prev_mode_stack = vma.kbd.default_mode_stack.dup
+      vma.kbd.set_mode(:gfile)
+    end
+
+    def leave_key_mode
+      easy_jump_cancel
+      GraphicalFileManager.key_target = nil if GraphicalFileManager.key_target.equal?(self)
+      stack = @prev_mode_stack
+      @prev_mode_stack = nil
+      return unless stack && vma.kbd.get_mode == :gfile
+      vma.kbd.set_mode_stack(stack)
+      vma.kbd.__set_mode(stack[-1])
+    end
+
+    # esc: leave visual mode, or close
+    def escape
+      return close unless @visual_active
+      index = current_index
+      clear_visual
+      rebuild_store
+      select_index(index)
+      update_status
+    end
+
+    def select_last
+      select_index(@visible_entries.size - 1)
+    end
+
+    def flip_preview
+      @preview_toggle.active = !@preview_toggle.active?
+    end
+
+    def flip_hidden
+      @hidden_toggle.active = !@hidden_toggle.active?
+    end
+
+    def start_filter
+      @search_mode = true
+      @search.grab_focus
+    end
 
     def apply_filter
       selected_path = current_entry&.path
@@ -582,8 +571,14 @@ module GraphicalFileManager
         @easy_jump_labels[entry.path] = labels[i]
       end
       @easy_jump_input = ""
+      vma.kbd.set_keyhandling_override(method(:easy_jump_key))
       update_easy_jump_column
       update_status
+    end
+
+    def easy_jump_key(key, event_type)
+      return true if event_type != :key_press
+      easy_jump_input(key)
     end
 
     # Set only the label column. Rebuilding the store would reset the scroll
@@ -614,6 +609,7 @@ module GraphicalFileManager
 
     def easy_jump_cancel(rebuild: true)
       return unless @easy_jump_targets
+      vma.kbd.remove_keyhandling_override
       @easy_jump_targets = nil
       @easy_jump_labels = nil
       @easy_jump_input = ""
@@ -712,7 +708,9 @@ module GraphicalFileManager
         m               mark/unmark and move down
         a               actions for marks/selection/current entry
         r               rename current entry
-        p               preview on/off
+        yy              copy: path to clipboard, file to paste with p
+        p               paste the copied (or cut) files here
+                        (a copy with _copy1 etc. if the name is taken)
         .               show/hide hidden files
         R               reload directory
         o f             sort by filename
@@ -741,8 +739,8 @@ module GraphicalFileManager
         "Open" => proc { open_entries(targets) },
         "Rename" => proc { rename_current },
         "Delete" => proc { confirm_delete(targets) },
-        "Cut" => proc { @cut_paths = targets.map(&:path); @copied_paths = []; message("#{targets.size} file(s) cut") },
-        "Copy" => proc { @copied_paths = targets.map(&:path); @cut_paths = []; message("#{targets.size} file(s) copied") },
+        "Cut" => proc { set_file_clipboard(cut: targets.map(&:path)); message("#{targets.size} file(s) cut") },
+        "Copy" => proc { yank_paths(targets) },
         "Paste here" => proc { paste_here },
         "Zip…" => proc { prompt_zip(targets) },
         "Backup…" => proc { prompt_backup(targets) },
@@ -811,18 +809,47 @@ module GraphicalFileManager
       if (source = sources.find { |path| inside?(@directory, path) })
         return message("Graphical file manager: cannot paste #{File.basename(source)} into itself")
       end
+      pasted = []
       sources.each do |path|
         next unless path_exists?(path)
         # Moving into the directory it already is in changes nothing.
         next if cut && File.dirname(path) == @directory
         destination = unique_destination(path)
         cut ? FileUtils.mv(path, destination) : FileUtils.copy_entry(path, destination)
+        pasted << destination
       end
-      @cut_paths = [] if cut
+      set_file_clipboard if cut
+      message("#{cut ? "Moved" : "Copied"} #{pasted.size} item(s) to #{@directory}")
+      first_pasted = pasted.first
     rescue SystemCallError, ArgumentError => e
       message("Paste failed: #{e.message}")
     ensure
-      refresh
+      refresh(select: first_pasted)
+    end
+
+    # yy: the full paths of the targets (one per line) to the system clipboard
+    # and the registers, and the files to the manager's own clipboard for p.
+    def yank_paths(targets = target_entries)
+      paths = targets.map(&:path)
+      return message("Graphical file manager: nothing to copy") if paths.empty?
+      set_file_clipboard(copied: paths)
+      vma.clipboard.set(paths.join("\n"))
+      what = paths.size == 1 ? paths.first : "#{paths.size} paths"
+      message("Copied #{what} (p pastes the file#{paths.size == 1 ? "" : "s"})")
+      if @visual_active || @marked.any?
+        index = current_index
+        @marked.clear
+        clear_visual
+        rebuild_store
+        select_index(index)
+      end
+      update_status
+    end
+
+    def set_file_clipboard(cut: [], copied: [])
+      @cut_paths = cut
+      @copied_paths = copied
+      GraphicalFileManager.file_clipboard = [cut, copied]
     end
 
     # True when path is directory or somewhere under it.
@@ -929,8 +956,7 @@ module GraphicalFileManager
       selected = target_entries.size
       mode = @visual_active ? "VISUAL   " : ""
       jump = @easy_jump_targets ? "JUMP #{@easy_jump_input}   " : ""
-      pending = @pending_order ? "ORDER …   " : ""
-      @status.text = "#{mode}#{jump}#{pending}#{@visible_entries.size} entries   #{selected} selected   #{marked} marked   sort: #{@sort}"
+      @status.text = "#{mode}#{jump}#{@visible_entries.size} entries   #{selected} selected   #{marked} marked   sort: #{@sort}"
     end
 
     def human_size(bytes)
@@ -946,8 +972,43 @@ module GraphicalFileManager
     end
   end
 
+  # [action id, keys (each in mode gfile), Browser method and arguments, description]
+  KEY_ACTIONS = [
+    ["gfile.down", ["j", "down"], [:move, 1], "Next entry"],
+    ["gfile.up", ["k", "up"], [:move, -1], "Previous entry"],
+    ["gfile.first", ["g g"], [:select_index, 0], "First entry"],
+    ["gfile.last", ["G"], [:select_last], "Last entry"],
+    ["gfile.parent", ["h", "left"], [:parent_directory], "Parent directory"],
+    ["gfile.activate", ["l", "right", "enter"], [:activate_current], "Enter the directory or open the file(s)"],
+    ["gfile.easy_jump", ["s"], [:easy_jump_start], "Easy jump to a visible entry"],
+    ["gfile.visual", ["v"], [:toggle_visual], "Start/end visual range"],
+    ["gfile.select_all", ["V"], [:select_all_visual], "Select all visible entries"],
+    ["gfile.mark", ["m"], [:toggle_mark], "Mark/unmark and move down"],
+    ["gfile.actions", ["a"], [:show_actions], "Actions for the marked/selected/current entries"],
+    ["gfile.rename", ["r"], [:rename_current], "Rename the current entry"],
+    ["gfile.yank", ["y y"], [:yank_paths], "Copy: paths to the clipboard, files to paste with p"],
+    ["gfile.paste", ["p"], [:paste_here], "Paste the copied (or cut) files here"],
+    ["gfile.toggle_hidden", ["."], [:flip_hidden], "Show/hide hidden files"],
+    ["gfile.refresh", ["R"], [:refresh], "Reload the directory"],
+    ["gfile.sort_name", ["o f"], [:set_sort, :name], "Sort by file name"],
+    ["gfile.sort_mtime", ["o m"], [:set_sort, :mtime], "Sort by modification time"],
+    ["gfile.sort_size", ["o s"], [:set_sort, :size], "Sort by size (largest first)"],
+    ["gfile.sort_git", ["o g"], [:set_sort, :git], "Sort by Git status (untracked first)"],
+    ["gfile.toggle_preview", ["o p"], [:flip_preview], "Preview on/off"],
+    ["gfile.filter", ["/"], [:start_filter], "Focus the filter"],
+    ["gfile.help", ["?"], [:show_help], "Help"],
+    ["gfile.escape", ["esc"], [:escape], "Leave visual mode, or close"],
+  ].freeze
+
   class << self
     attr_reader :browser
+    attr_accessor :key_target
+    attr_writer :file_clipboard
+
+    # [cut paths, copied paths], kept between browsers
+    def file_clipboard
+      @file_clipboard ||= [[], []]
+    end
 
     def open
       if @browser
@@ -974,12 +1035,20 @@ def graphical_file_manager_init
   return if vma.actions.include?("gfile.open")
   reg_act("gfile.open", proc { GraphicalFileManager.open }, "Open graphical file manager")
   add_keys "graphical_file_manager", { "C , o" => "gfile.open" }
+  # editor-wide: not saved in the buffer's mode stack
+  vma.kbd.add_mode("gfile", :gfile, name: "File manager", scope: :editor)
+  GraphicalFileManager::KEY_ACTIONS.each do |id, keys, (meth, *args), desc|
+    reg_act(id, proc { GraphicalFileManager.key_target&.send(meth, *args) }, "File manager: #{desc}")
+    bindkey keys.map { |k| "gfile #{k}" }.join(" || "), id, keywords: "graphical_file_manager"
+  end
   vma.gui.menu.add_module_action("gfile.open", "Graphical File Manager")
 end
 
 def graphical_file_manager_disable
   GraphicalFileManager.close
   unbindkey "C , o"
+  unbindkey "gfile", include_child_nodes: true
+  GraphicalFileManager::KEY_ACTIONS.each { |id, *| unreg_act(id) }
   unreg_act("gfile.open")
   vma.gui.menu.remove_module_action("gfile.open")
 end

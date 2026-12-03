@@ -29,9 +29,9 @@ class TestFontRefreshAllBuffers < VmaTest
 
     orig = Gtk::StyleContext.instance_method(:add_provider)
     tracker = Module.new do
-      define_method(:add_provider) do |prov|
+      define_method(:add_provider) do |prov, *rest|
         provider_received[object_id] = true if provider_received.key?(object_id)
-        orig.bind(self).call(prov)
+        orig.bind(self).call(prov, *rest)
       end
     end
     Gtk::StyleContext.prepend(tracker)

@@ -3,6 +3,7 @@ require "tmpdir"
 class TestGraphicalFileManager < VmaTest
   def load_module
     load ppath("modules/graphical_file_manager/graphical_file_manager.rb")
+    graphical_file_manager_init # the gfile key bindings
   end
 
   def test_info_structure
@@ -405,6 +406,7 @@ class TestGraphicalFileManager < VmaTest
       browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
       picture = browser.instance_variable_get(:@preview_picture)
       text = browser.instance_variable_get(:@preview).buffer
+      browser.handle_key("o")
       browser.handle_key("p")
       assert_eq true, picture.visible?
       assert_eq 7, picture.paintable.width
@@ -446,6 +448,7 @@ class TestGraphicalFileManager < VmaTest
       browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
       picture = browser.instance_variable_get(:@preview_picture)
       text = browser.instance_variable_get(:@preview).buffer
+      browser.handle_key("o")
       browser.handle_key("p")
       assert_eq true, picture.visible?
       assert_eq 7, picture.paintable.width
@@ -513,6 +516,78 @@ class TestGraphicalFileManager < VmaTest
       assert_eq ["f.txt"], Dir.children(sub)
       assert_eq "f.txt", browser.current_entry.name
     end
+  end
+
+  def test_keys_go_through_gfile_mode_and_close_restores_mode
+    load_module
+    browser = nil
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[a b c].each { |name| File.write(File.join(dir, name), name) }
+      assert_mode :command
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir).run
+      assert_mode :gfile
+      keys("G")
+      assert_eq "c", browser.current_entry.name
+      keys("g g")
+      assert_eq "a", browser.current_entry.name
+      bindkey "gfile x", "gfile.down" # rebindable like any key
+      keys("x")
+      assert_eq "b", browser.current_entry.name
+      keys("esc")
+      assert_eq false, vma.gui.editor_tool_active?
+      assert_mode :command
+    ensure
+      unbindkey "gfile x"
+      browser&.close
+    end
+  end
+
+  def test_yy_copies_path_and_p_pastes_file_in_other_directory
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      sub = File.join(dir, "sub")
+      Dir.mkdir(sub)
+      File.write(File.join(dir, "f.txt"), "f")
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      browser.handle_key("j") # sub/ is first
+      assert_eq "f.txt", browser.current_entry.name
+      browser.handle_key("y")
+      browser.handle_key("y")
+      assert_eq File.join(dir, "f.txt"), vma.clipboard.get
+      browser.send(:load_directory, sub)
+      browser.handle_key("p")
+      assert_eq ["f.txt"], Dir.children(sub)
+      assert_eq "f", File.read(File.join(sub, "f.txt"))
+      assert_eq true, File.exist?(File.join(dir, "f.txt")), "copy must keep the source"
+      # Pasting again does not overwrite: a numbered copy
+      browser.handle_key("p")
+      assert_eq %w[f.txt f_copy1.txt], Dir.children(sub).sort
+      assert_eq "f_copy1.txt", browser.current_entry.name
+
+      # The copied file survives closing the manager
+      other = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      other.send(:load_directory, File.join(dir))
+      other.handle_key("p")
+      assert_eq %w[f.txt f_copy1.txt sub], Dir.children(dir).sort
+    end
+  ensure
+    Vimamsa::GraphicalFileManager.file_clipboard = [[], []]
+  end
+
+  def test_yy_in_visual_mode_copies_all_selected_paths
+    load_module
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      %w[a b c].each { |name| File.write(File.join(dir, name), name) }
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      browser.handle_key("v")
+      browser.handle_key("j")
+      browser.handle_key("y")
+      browser.handle_key("y")
+      assert_eq [File.join(dir, "a"), File.join(dir, "b")].join("\n"), vma.clipboard.get
+      assert_eq 1, browser.send(:target_entries).size, "visual mode should end"
+    end
+  ensure
+    Vimamsa::GraphicalFileManager.file_clipboard = [[], []]
   end
 
   def test_rename_keeps_cursor_on_renamed_entry
