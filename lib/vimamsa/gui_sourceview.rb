@@ -715,12 +715,15 @@ class VSourceView < GtkSource::View
   # positions the view itself, e.g. Buffer#revert_by_diff).
   def handle_deltas(scroll: true)
     any_change = false
+    touched = nil # [first, last] offsets the changes touched (hidden-markup mode)
     # The queue holds the changesets the Buffer applied, in order. Each one is
     # a single user action for GTK.
     while cs = @bufo.deltas.shift
       any_change = true
       buffer.begin_user_action
       cs.each_edit do |pos, removed, inserted|
+        e = pos + inserted.size
+        touched = touched ? [[touched[0], pos].min, [touched[1], e].max] : [pos, e]
         if !removed.empty?
           startiter = buffer.get_iter_at(:offset => pos)
           enditer = buffer.get_iter_at(:offset => pos + removed.size)
@@ -736,12 +739,38 @@ class VSourceView < GtkSource::View
       buffer.end_user_action
     end
     if any_change
+      @bufo.hpt_retag(touched[0], touched[1]) if @bufo.hpt_hidden && touched
       remask_gtk_buffer
       #TODO: only when necessary
       self.set_cursor_pos(@bufo.pos, scroll: scroll)
       $hook&.call(:view_text_changed, self)
     end
 
+  end
+
+  # A child widget in place of the char at offset (hidden-markup buttons): the
+  # GTK buffer keeps its length, so its offsets stay the Buffer's. The block
+  # gets the anchor and returns the widget.
+  def replace_char_with_anchor(offset)
+    @applying_delta = true
+    vb = buffer
+    vb.delete(vb.get_iter_at(offset: offset), vb.get_iter_at(offset: offset + 1))
+    anchor = vb.create_child_anchor(vb.get_iter_at(offset: offset))
+    w = yield anchor
+    add_child_at_anchor(w, anchor) if w
+    anchor
+  ensure
+    @applying_delta = false
+  end
+
+  # The char ch back in place of the anchor at offset
+  def restore_anchor_char(offset, ch)
+    @applying_delta = true
+    vb = buffer
+    vb.delete(vb.get_iter_at(offset: offset), vb.get_iter_at(offset: offset + 1))
+    vb.insert(vb.get_iter_at(offset: offset), ch)
+  ensure
+    @applying_delta = false
   end
 
   def set_cursor_pos(pos, scroll: true)

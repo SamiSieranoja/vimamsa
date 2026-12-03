@@ -31,8 +31,8 @@ end
 
 # Registers the built-in actions without starting the editor, as Editor#start
 # does: key_actions.rb, the default keymap (vimlike), the text converters and
-# the minor modes (buffer manager, bookmarks, grep, file explorer, file
-# history). Modules register more when they are enabled.
+# the minor modes (buffer manager, bookmarks, grep, hidden markup, file
+# explorer, file history). Modules register more when they are enabled.
 def self.cli_load_actions
   ed = vma
   $hook = Hook.new
@@ -47,6 +47,7 @@ def self.cli_load_actions
   BufferManager.init
   Bookmarks.init
   Grep.init
+  hpt_markup_init
   FileManager.init
   require "vimamsa/file_history"
   FileHistory.new # registers file.history.prune; only reads the history

@@ -61,7 +61,6 @@ ACTION_ALIASES = {
   savedebug: "debug.save",
   eval_buf: "debug.eval.buf",
   experimental_eval: "debug.eval.sel",
-  command_to_buf: "debug.command",
   debug_buf_hex: "debug.buf.sha256",
   print_buffer_access_list: "debug.buf.access",
   run_tests: "debug.tests",
@@ -217,8 +216,6 @@ ACTION_ALIASES = {
   bookmark_add: "mark.add",
   bookmark_list: "mark.list",
   # term_lsp_macro namespace (2026-11-20)
-  execute_current_line_in_terminal: "term.line",
-  execute_current_line_in_terminal_autoclose: "term.line.autoclose",
   lsp_jump_to_definition: "lsp.definition",
   lsp_print_functions: "lsp.functions",
   lsp_restart: "lsp.restart",

@@ -9,7 +9,7 @@
 # syntax: bindkey "mode key1 key2 ...", "action.id"
 
 # Execute in new gnome-terminal tab
-# bindkey "C , , t", "term.line"
+# bindkey "C , , t", "term.run.line"   # needs the Terminal module
 
 # Actions have dotted ids, from general to specific: "move.word.next",
 # "buf.save", "sel.copy" (Search for Actions, [C] , , s, lists them). Bind one

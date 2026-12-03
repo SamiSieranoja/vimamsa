@@ -272,6 +272,7 @@ class Editor
     vma.kbd.with_keywords(["custom"]) { eval(custom_script) } if custom_script
 
     Grep.init
+    hpt_markup_init
     FileManager.init
     Autocomplete.init
 

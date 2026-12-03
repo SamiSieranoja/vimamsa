@@ -40,6 +40,18 @@ class EasyJump
 
     linestart_buf = (line_starts).collect { |x| x + visible_range[0] }
     wsmarks_buf = (wsmarks).collect { |x| x + visible_range[0] }
+    if buf.hpt_hidden
+      # Hidden-markup mode: not on hidden text (a heading's line start goes
+      # to its first visible char), and the buttons are targets too
+      linestart_buf = linestart_buf.map { |x|
+        y = x
+        y += 1 while buf.hpt_hidden_at?(y)
+        y
+      }
+      buttons = hpt_button_positions(buf, visible_range[0], visible_range[1])
+      wsmarks_buf = wsmarks_buf.reject { |x| buf.hpt_hidden_at?(x) || buttons.include?(x) }
+      linestart_buf = (linestart_buf - buttons) + buttons
+    end
 
     # All line starts should be accessible with just two key presses, so put them first in order
     # Other word start positions ordered by distance from current pos

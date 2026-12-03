@@ -2,7 +2,8 @@
 module Vimamsa
 class FileTreePanel
   COL_LABEL = 0   # Pango markup
-  COL_BUF_ID = 1  # 0 = folder row (not selectable)
+  COL_BUF_ID = 1  # 0 = folder row (not selectable); < 0 = a closed file that
+                  # still has run buffers (gray; opens the file)
   COL_CLOSE = 2   # close button markup; nil on folder rows
   COL_MARK = 3    # mark char on mark rows; "" on the "Marks" header; nil otherwise
   COL_EJ = 4      # easy jump label markup while picking; nil otherwise
@@ -21,7 +22,7 @@ class FileTreePanel
       buf_id = iter[COL_BUF_ID]
       next if buf_id.nil? || buf_id == 0
       next if @close_click # this click belonged to the close button
-      vma.buffers.set_current_buffer(buf_id)
+      activate_row_id(buf_id)
     end
     @tree.level_indentation = 7
 
@@ -64,7 +65,7 @@ class FileTreePanel
       iter = @store.get_iter(result[0])
       next unless iter
       buf_id = iter[COL_BUF_ID]
-      next unless buf_id && buf_id != 0
+      next unless buf_id && buf_id > 0
       @context_buf_id = buf_id
       show_context_menu(x, y)
     end
@@ -91,7 +92,7 @@ class FileTreePanel
   def file_rows
     h = {}
     @store.each do |_model, _path, iter|
-      next if iter[COL_BUF_ID] == 0
+      next if iter[COL_BUF_ID].to_i <= 0
       h[iter[COL_BUF_ID]] = iter
     end
     h
@@ -134,7 +135,7 @@ class FileTreePanel
     path, col, = @tree.get_path_at_pos(bx, by)
     return nil unless path && col
     iter = @store.get_iter(path)
-    return nil unless iter && iter[COL_BUF_ID].to_i != 0
+    return nil unless iter && iter[COL_BUF_ID].to_i > 0
     area = @tree.get_cell_area(path, col)
     (bx >= area.x && bx < area.x + close_w) ? iter[COL_BUF_ID] : nil
   end
@@ -238,22 +239,63 @@ class FileTreePanel
   end
 
   # Buffers grouped by directory in the panel's display order:
-  # [[dirname, [{bname:, buf:}, ...]], ...], dirs and files sorted by name.
+  # [[dirname, [{bname:, buf:, children:}, ...]], ...], dirs and files sorted
+  # by name. Run buffers (Buffer#launched_from, terminal module) are the
+  # children of the file they were started from, in the order they were
+  # started. If that file isn't open, a gray entry for it (buf: nil, path:)
+  # holds them, so you can still see where they came from.
   def grouped_buffers
     bh = {}
+    by_fname = {}
+    children = Hash.new { |h, k| h[k] = [] }
     vma.buffers.list.each do |b|
+      if b.launched_from
+        children[b.launched_from] << { bname: b.list_str || "(untitled)", buf: b, children: [] }
+        next
+      end
       dname = b.fname ? File.dirname(b.fname) : "*"
       bname = b.fname ? File.basename(b.fname) : (b.list_str || "(untitled)")
-      bh[dname] ||= []
-      bh[dname] << { bname: bname, buf: b }
+      e = { bname: bname, buf: b, children: [] }
+      by_fname[b.fname] = e if b.fname
+      (bh[dname] ||= []) << e
+    end
+    children.each do |path, kids|
+      e = by_fname[path]
+      if e.nil?
+        e = { bname: File.basename(path), buf: nil, path: path, children: [] }
+        (bh[File.dirname(path)] ||= []) << e
+      end
+      e[:children] = kids.sort_by { |k| k[:buf].id }
     end
     bh.keys.sort.map { |dname| [dname, bh[dname].sort_by { |x| x[:bname] }] }
+  end
+
+  # The file and run buffer rows, in display order
+  def panel_entries
+    grouped_buffers.flat_map { |_, files| files.flat_map { |f| [f] + f[:children] } }
+  end
+
+  # The COL_BUF_ID of an entry: the buffer id, or a negative id for the gray
+  # entry of a closed file (the same one while the panel lives)
+  def entry_id(e)
+    return e[:buf].id if e[:buf]
+    @closed_file_ids ||= {}
+    @closed_file_ids[e[:path]] ||= -(@closed_file_ids.size + 1)
+  end
+
+  # A row was picked: switch to its buffer, or open the closed file
+  def activate_row_id(id)
+    if id > 0
+      vma.buffers.set_current_buffer(id)
+    elsif (path = @closed_file_ids&.key(id))
+      jump_to_file(path)
+    end
   end
 
   # Switch to the file `delta` rows away (±1) from the current buffer in the
   # panel's display order, wrapping at the ends.
   def select_adjacent(delta)
-    ids = grouped_buffers.flat_map { |_, files| files.map { |x| x[:buf].id } }
+    ids = panel_entries.map { |x| x[:buf]&.id }.compact
     return if ids.empty?
     i = ids.index(vma.buf&.id)
     target = i.nil? ? ids.first : ids[(i + delta) % ids.size]
@@ -279,12 +321,12 @@ class FileTreePanel
 
   def easy_jump_start
     easy_jump_cancel if easy_jump_active?
-    file_rows = grouped_buffers.flat_map { |_, files| files }
+    file_rows = panel_entries
     return if file_rows.empty?
 
     labels = ej_labels(file_rows.size)
     @ej_targets = {}
-    file_rows.each_with_index { |bnfo, i| @ej_targets[labels[i]] = bnfo[:buf].id }
+    file_rows.each_with_index { |bnfo, i| @ej_targets[labels[i]] = entry_id(bnfo) }
     @ej_input = ""
 
     # Label each file row; row order matches grouped_buffers (refresh builds
@@ -313,7 +355,7 @@ class FileTreePanel
     if id
       target = id
       easy_jump_cancel        # remove override before switching; switch refreshes
-      vma.buffers.set_current_buffer(target)
+      activate_row_id(target)
     elsif @ej_targets.keys.none? { |l| l.start_with?(@ej_input) }
       easy_jump_cancel
     end
@@ -426,18 +468,31 @@ class FileTreePanel
       dir_iter[COL_LABEL] = CGI.escapeHTML("📂 #{tilde_path(dname)}")
       dir_iter[COL_BUF_ID] = 0
       files.each do |bnfo|
-        active_mark = bnfo[:buf].is_active? ? "● " : "  "
-        current = bnfo[:buf].equal?(vma.buf) # Buffer < String: == compares text
-        file_iter = @store.append(dir_iter)
-        label = CGI.escapeHTML("#{active_mark}#{bnfo[:bname]}")
-        file_iter[COL_LABEL] = current ? current_markup(label) : label
-        file_iter[COL_BUF_ID] = bnfo[:buf].id
-        file_iter[COL_CLOSE] = close_markup(bnfo[:buf].id)
+        file_iter = append_buffer_row(dir_iter, bnfo)
+        bnfo[:children].each { |kid| append_buffer_row(file_iter, kid) }
       end
     end
 
     @tree.expand_all
     refresh_marks
+  end
+
+  def append_buffer_row(parent, bnfo)
+    iter = @store.append(parent)
+    b = bnfo[:buf]
+    if b.nil? # a closed file that still has run buffers
+      iter[COL_LABEL] = "<span alpha='45%'>  #{CGI.escapeHTML(bnfo[:bname])}</span>"
+      iter[COL_BUF_ID] = entry_id(bnfo)
+      return iter
+    end
+    active_mark = b.is_active? ? "● " : "  "
+    icon = b.panel_icon ? "#{b.panel_icon} " : ""
+    current = b.equal?(vma.buf) # Buffer < String: == compares text
+    label = CGI.escapeHTML("#{active_mark}#{icon}#{bnfo[:bname]}")
+    iter[COL_LABEL] = current ? current_markup(label) : label
+    iter[COL_BUF_ID] = b.id
+    iter[COL_CLOSE] = close_markup(b.id)
+    iter
   end
 end
 end # module Vimamsa

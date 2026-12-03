@@ -41,7 +41,7 @@ through Search for Actions (`, , s`), so deleting them removes (obscure) feature
 just dead code. Prune to taste:
 
 `file.history.prune`, `debug.eval.buf`, `view.colors.reload`, `view.cursor.show`,
-`panel.outline.refresh`, `sel.latex_itemize`, `term.line.autoclose`, `file.delete`,
+`panel.outline.refresh`, `sel.latex_itemize`, `file.delete`,
 `buf.backup`, `debug.buf.sha256`.
 
 Check each proc body for helpers that become orphaned once the action is gone (then

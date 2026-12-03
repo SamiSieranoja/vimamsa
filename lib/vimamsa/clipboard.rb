@@ -26,7 +26,9 @@ class Clipboard
     end
     return if !vma.registers.store(s, linewise: linewise, kind: kind)
     @clipboard << s
-    set_system_clipboard(s)
+    # From a buffer with hidden markup, other programs get the text without
+    # the marks (the registers keep them; paste_start puts them back)
+    set_system_clipboard(vma.buf&.hpt_hidden ? hpt_plain_text(s) : s)
     debug "SET CLIPBOARD: [#{s}]"
   end
 

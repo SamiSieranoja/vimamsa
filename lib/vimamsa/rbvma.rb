@@ -56,7 +56,6 @@ require_relative "stdin_input" # also loaded by exe/vimamsa, before the rest
 require "vimamsa/clipboard"
 # exit!
 require "vimamsa/main"
-require "vimamsa/terminal"
 
 require "vimamsa/key_binding_tree"
 require "vimamsa/key_bindings_report"
@@ -86,6 +85,7 @@ require "vimamsa/gui_sourceview"
 require "vimamsa/gui_sourceview_autocomplete"
 require "vimamsa/gui_image"
 require "vimamsa/hyper_plain_text"
+require "vimamsa/hpt_markup"
 
 require "vimamsa/ack"
 require "vimamsa/buffer"

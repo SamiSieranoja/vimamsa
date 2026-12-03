@@ -249,6 +249,23 @@ Syntax:
 | `c` | Close buffer |
 | `j`, `esc`, `enter` or `ctrl!` | Back to command mode |
 
+**Hyperplaintext: hidden markup and command buttons**
+
+`, t m` hides the markup of a hyperplaintext (.txt) buffer: `⦁bold⦁` shows as
+bold, headings without `◼`, and the text stays editable (the file keeps the marks;
+`cnf.hpt.hide_markup = true` hides them in new buffers). `shift!` in Insert mode
+opens a picker for the markup characters (`cnf.hpt.insert_chars`).
+
+With the Terminal module on (Settings ▸ Modules), `⟦sh:LABEL|COMMAND|cwd=DIR⟧` is
+drawn as a button that runs COMMAND (`cwd=DIR` is optional; `⟦sh!:…⟧` shows only the
+output). Click it, or press `enter` on it (easy jump `s` labels buttons too); the
+first run in a file asks, `cnf.hpt.trusted_dirs` lists directories that don't. The
+command runs in a terminal inside the editor, listed under its file in the file
+panel; `ctrl!` makes it interactive (keys go to the program) and back. When it
+exits, the buffer keeps its output as text, and every run is saved in
+`~/.local/share/vimamsa/runs`. `, t e` on a button edits it. Action `term.run` runs
+any command this way.
+
 Bindings can be customized in ~/.config/vimamsa/custom.rb.
 For example, to bind ctrl-n to action "create new file":
 ```

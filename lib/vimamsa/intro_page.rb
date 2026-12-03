@@ -142,22 +142,7 @@ def hpt_hide_marks(b)
   hpt_watch_run_buttons
 end
 
-# Moves the cursor of read-only buffer b off a hidden mark, on in the
-# direction it moved (a step onto a hidden mark would look like no move)
-def hpt_skip_hidden_marks(b)
-  return if b.nil? || !b.read_only
-  $hpt_mark_last_pos ||= {}
-  last = $hpt_mark_last_pos[b.id] || 0
-  pos = b.pos
-  if HPT_HIDDEN_MARKS.match?(b[pos].to_s)
-    dir = pos < last ? -1 : 1
-    pos += dir while pos > 0 && pos < b.size - 1 && HPT_HIDDEN_MARKS.match?(b[pos].to_s)
-    # at the start or end of the buffer: the other way
-    pos -= dir while pos > 0 && pos < b.size - 1 && HPT_HIDDEN_MARKS.match?(b[pos].to_s)
-    b.set_pos(pos) if pos != b.pos
-  end
-  $hpt_mark_last_pos[b.id] = b.pos
-end
+# hpt_skip_hidden_marks: hpt_markup.rb (help pages and hidden-markup mode)
 
 # A button in place of each ⟦run:ACTION|LABEL⟧ link: the link text is hidden
 # (an invisible GTK tag, so the text stays and keeps its offsets) and the

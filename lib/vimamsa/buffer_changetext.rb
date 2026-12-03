@@ -14,6 +14,7 @@ class Buffer < String
       return nil
     end
     @t_modified = Time.now
+    cs = hpt_adjust_delete(cs) if @hpt_hidden && !@hpt_adjusting
     hist = history_before_change
     cs = apply_changeset(cs, auto_update_cpos)
     return nil if cs.nil?
@@ -39,6 +40,7 @@ class Buffer < String
     end
     reset_larger_cpos #TODO: correct here?
     refresh_title
+    hpt_remove_empty_pairs(cs) if @hpt_hidden && !@hpt_adjusting && cs.each_edit.all? { |_p, _r, i| i.empty? }
     cs
   end
 
@@ -154,6 +156,11 @@ class Buffer < String
           message("Nothing to paste")
         end
       else
+        # The system clipboard has the copy without hidden marks (Clipboard#set):
+        # put the register's text, marks included
+        if entry && text != entry.text && entry.text.to_s.match?(/[⦁╱❙◼⟦]/) && hpt_plain_text(entry.text) == text
+          text = entry.text
+        end
         paste_finish(text, at, register, overwrite: overwrite, ipos: ipos, paste_lines: register_linewise?(text, entry))
       end
     end

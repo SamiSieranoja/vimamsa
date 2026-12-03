@@ -486,6 +486,19 @@ class VMAgui
     @editor_tool
   end
 
+  # While keys pass through to a widget (@kbd_passthrough, e.g. a terminal
+  # in interactive mode), a proc called with (keyval, :key_press/:key_release)
+  # for each key, so the widget's owner can catch its own way out (ctrl!)
+  attr_accessor :passthrough_watch
+
+  def kbd_passthrough=(on)
+    @kbd_passthrough = on
+  end
+
+  def kbd_passthrough?
+    !!@kbd_passthrough
+  end
+
   def editor_tool_active?(id = nil)
     !!(@editor_tool && (id.nil? || @editor_tool.id == id.to_s))
   end
@@ -649,7 +662,10 @@ class VMAgui
       # Step aside when a text entry widget (e.g. calculator var field) has focus.
       # @entry_has_focus is set explicitly via notify_entry_focus by those widgets.
       next false if @entry_has_focus
-      next false if @kbd_passthrough
+      if @kbd_passthrough
+        @passthrough_watch&.call(keyval, :key_press)
+        next false
+      end
       # A playing demo types its own keys (demo_player.rb)
       if DemoPlayer.blocks_input?
         DemoPlayer.input_blocked
@@ -679,7 +695,10 @@ class VMAgui
 
     press.signal_connect "key-released" do |gesture, keyval, keycode, y|
       next false if @entry_has_focus
-      next false if @kbd_passthrough
+      if @kbd_passthrough
+        @passthrough_watch&.call(keyval, :key_release)
+        next false
+      end
       next true if DemoPlayer.blocks_input?
       if @editor_tool
         uki = Gdk::Keyval.to_unicode(keyval)

@@ -169,6 +169,12 @@ cnf.fold.start_closed = true  # collapse {{{ ... }}} marker folds when a file is
 
 cnf.modules.color_highlight.enabled = true   # paint #rrggbb hex codes with their color
 
+cnf.terminal.scrollback = 10000  # lines a run buffer's terminal keeps (terminal module)
+cnf.hpt.hide_markup = false  # hide hyperplaintext marks (⦁ ╱ ❙ ◼ ⟦⟧) in new .txt buffers (C , t m toggles)
+cnf.hpt.trusted_dirs = []  # ⟦sh:…⟧ buttons in files under these directories run without asking
+# shift! in Insert mode: a picker for these (a "|" in a snippet is where the cursor goes)
+cnf.hpt.insert_chars = ["⟦", "⟧", "⦁", "╱", "❙", "◼", "⟦sh:|⟧"]
+
 cnf.lsp.enabled = false
 
 cnf.font.size = 11

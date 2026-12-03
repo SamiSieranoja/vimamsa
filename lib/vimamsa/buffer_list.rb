@@ -226,6 +226,7 @@ class BufferList
     return if idx.nil?
     bu = @h[idx]
     return if bu.nil?
+    return if bu.close_guard && bu.close_guard.call == false
 
     bufname = bu.basename
     message("Closed buffer #{bufname}")

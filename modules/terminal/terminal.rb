@@ -127,14 +127,23 @@ def insert_terminal_in_buffer
   end
 end
 
+# Run buffers (term_run) and ⟦sh:…⟧ command buttons
+load File.join(__dir__, "run_buffer.rb")
+
 def terminal_init
   require "vte4"
   reg_act("terminal.insert", proc { insert_terminal_in_buffer }, "Insert embedded terminal at cursor")
   # add_keys "terminal", { "C , t" => "terminal.insert" }
   vma.gui.menu.add_module_action("terminal.insert", "Insert Terminal")
+  run_buffer_init
+  vma.gui.menu.add_module_action("term.run", "Run Command…")
+  vma.gui.menu.add_module_action("term.runs", "Run History")
 end
 
 def terminal_disable
+  run_buffer_disable
   unreg_act("terminal.insert")
   vma.gui.menu.remove_module_action("terminal.insert")
+  vma.gui.menu.remove_module_action("term.run")
+  vma.gui.menu.remove_module_action("term.runs")
 end

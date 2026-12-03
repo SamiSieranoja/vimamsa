@@ -16,6 +16,11 @@ class Buffer < String
   # read_only: edits are refused (help pages). help_buttons: [[action,
   # Gtk::Button]] of a help page's ⟦run:…⟧ links.
   attr_accessor :help_page, :read_only, :help_buttons
+  # launched_from: the file a run buffer was started from (terminal module);
+  # the file view shows the buffer under that file. panel_icon: a mark before
+  # the buffer's name in the file view. close_guard: a proc called before the
+  # buffer is closed; false keeps it open (it may close it later itself).
+  attr_accessor :launched_from, :panel_icon, :close_guard
   attr_accessor :gui_update_highlight, :syntax_parser, :highlights, :gui_reset_highlight, :is_parsing_syntax, :line_ends, :line_action_handler, :module, :active_kbd_mode, :title, :subtitle, :paste_lines, :mode_stack, :default_mode, :git_root, :needs_autosave_check
 
   @@num_buffers = 0
@@ -1162,6 +1167,7 @@ class Buffer < String
 
   def move(direction)
     debug "cpos:#{@cpos} lpos:#{@lpos} @larger_cpos:#{@larger_cpos}"
+    return hpt_move_vertical(direction) if @hpt_hidden && (direction == FORWARD_LINE || direction == BACKWARD_LINE)
     if direction == :forward_page
       debug "FORWARD PAGE"
       visible_range = get_visible_area()
@@ -1295,6 +1301,8 @@ class Buffer < String
       end
     elsif wtype == :run
       hpt_run_link(word)
+    elsif wtype == :sh
+      hpt_activate_link(word[0], word[1], self)
     end
   end
 
@@ -1346,7 +1354,9 @@ class Buffer < String
       link = hpt_link_at(self, @pos + 1)
     end
     if link
-      if (m = link.match(/\A⟦run:(.*)⟧\z/))
+      if (m = link.match(/\A⟦(sh!?):(.*)⟧\z/))
+        return [[m[1], m[2]], :sh]
+      elsif (m = link.match(/\A⟦run:(.*)⟧\z/))
         return [m[1], :run]
       elsif (m = link.match(/\A⟦help:(.*)⟧\z/))
         return [m[1], :help]
@@ -1486,11 +1496,6 @@ class Buffer < String
     pos = self.size - 1
     insert_chars(pos, c)
     calculate_line_and_column_pos
-  end
-
-  def execute_current_line_in_terminal(autoclose = false)
-    s = get_current_line
-    exec_in_terminal(s, autoclose)
   end
 
   def insert_new_line()
