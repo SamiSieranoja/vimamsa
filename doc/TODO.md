@@ -13,6 +13,14 @@ into an item here.
 
 ## Open
 
+### Command buttons / hidden markup: follow-ups
+
+Implemented (see DONE, `doc/terminal_buttons_plan.md` "Implementation status"). Left:
+check the run view, the buttons and the command overlay by hand in the GUI; help pages
+onto the hidden-markup button code; remember the hidden-markup mode per file in the
+session; a run history interface (runs of this file / button, diff two runs); colors
+in run output as hyperplaintext markup. Then move the plan to `doc/done/`.
+
 ### The command line and the calculator entries through the key bindings
 
 Demo recording and form input mode are done (`doc/done/demo_recording.md`). The
@@ -534,6 +542,10 @@ clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Command buttons, terminal run buffers, hidden markup** (2026-12-03, `553de1b`):
+  `⟦sh:LABEL|COMMAND⟧` buttons run commands in a VTE terminal inside the editor (terminal
+  module), output kept as text and in a run history; `, t m` hides hyperplaintext marks
+  while the text stays editable. `doc/terminal_buttons_plan.md`.
 - **File manager: jump labels at list end, key bar, image preview** (2026-12-01, `96d98ef`):
   easy jump no longer rebuilds the list (that reset the scroll, hiding the labels); a
   two-row nano-style key summary at the top; the preview pane shows images.
