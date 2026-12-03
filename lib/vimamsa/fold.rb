@@ -95,6 +95,16 @@ class Buffer < String
     self[line_range(line_i, 1)]
   end
 
+  # :start / :end for a {{{ / }}} line. A closed fold's placeholder line also
+  # starts with {{{ but holds the whole block, so it is no marker (nil).
+  def _fold_marker(line_i)
+    lt = fold_line_text(line_i)
+    return :end if lt =~ FOLD_END_RE
+    return nil unless lt =~ FOLD_START_RE
+    lr = line_range(line_i, 1)
+    @fold_anchors.any? { |_id, p| p >= lr.begin && p <= lr.end } ? nil : :start
+  end
+
   # Toggle the fold on line `line_i`. Returns true if the line was a fold-start or
   # a closed-fold placeholder (i.e. this consumed the key); false otherwise, so
   # the caller can run its normal line action.
@@ -114,8 +124,25 @@ class Buffer < String
       _fold_close(line_i)
       return true
     end
+    if line =~ FOLD_END_RE && (start = _fold_start_for_end(line_i))
+      _fold_close(start)
+      return true
+    end
 
     false
+  end
+
+  # The {{{ line that the }}} on line `end_lpos` closes (nested folds
+  # counted), or nil when it has none.
+  def _fold_start_for_end(end_lpos)
+    depth = 1
+    (end_lpos - 1).downto(0) do |i|
+      marker = _fold_marker(i)
+      depth += 1 if marker == :end
+      depth -= 1 if marker == :start
+      return i if depth == 0
+    end
+    nil
   end
 
   # Close the fold whose start marker is on line `start_lpos`.
@@ -131,9 +158,9 @@ class Buffer < String
     end_lpos = nil
     i = start_lpos + 1
     while i < @line_ends.size
-      lt = fold_line_text(i)
-      depth += 1 if lt =~ FOLD_START_RE
-      depth -= 1 if lt =~ FOLD_END_RE
+      marker = _fold_marker(i)
+      depth += 1 if marker == :start
+      depth -= 1 if marker == :end
       if depth == 0
         end_lpos = i
         break

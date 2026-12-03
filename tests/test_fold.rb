@@ -98,6 +98,53 @@ class TestFold < VmaTest
     act "cnf.fold.start_closed = true"
   end
 
+  def test_enter_on_end_marker_closes_the_fold
+    seed(BLOCK)
+    act "buf.set_pos(#{BLOCK.index("}}}")})"
+    keys("enter")               # Enter on the }}} line closes its fold
+    assert_buf COLLAPSED
+  end
+
+  # The }}} of a nested fold closes the inner fold, the outer }}} the outer one.
+  def test_enter_on_nested_end_markers
+    nested = "{{{ outer\na\n{{{ inner\nb\n}}}\nc\n}}}\n"
+    seed(nested)
+    act "buf.set_pos(#{nested.index("}}}")})"
+    keys("enter")
+    assert_buf "{{{ outer\na\n{{{ inner  ⟨3 lines⟩\nc\n}}}\n"
+    keys("enter")               # on the inner placeholder: open it again
+    assert_buf nested
+    act "buf.set_pos(#{nested.rindex("}}}")})"
+    keys("enter")
+    assert_eq "{{{ outer  ⟨7 lines⟩\n", vma.buf.to_s
+    assert_eq nested, vma.buf.content_for_disk
+  end
+
+  # A closed inner fold's placeholder line starts with {{{ but is no marker:
+  # the outer fold is matched correctly, and refused while the inner is closed.
+  def test_outer_fold_with_inner_closed_is_refused
+    nested = "{{{ outer\na\n{{{ inner\nb\n}}}\nc\n}}}\n"
+    seed(nested)
+    act "buf.set_pos(#{nested.index("{{{ inner")})"
+    keys("enter")
+    closed_inner = vma.buf.to_s
+    act "buf.set_pos(0)"
+    keys("enter")
+    assert_buf closed_inner
+    act "buf.set_pos(#{closed_inner.rindex("}}}")})"
+    keys("enter")
+    assert_buf closed_inner
+    assert_eq nested, vma.buf.content_for_disk
+  end
+
+  # A }}} without a matching {{{ is plain text.
+  def test_enter_on_unbalanced_end_marker_is_not_a_fold
+    seed("x\n}}}\n")
+    act "buf.set_pos(2)"
+    keys("enter")
+    assert_buf "x\n}}}\n"
+  end
+
   # A fold containing a nested fold collapses to one line and round-trips.
   def test_nested_fold_round_trip
     nested = "{{{ outer\na\n{{{ inner\nb\n}}}\nc\n}}}\n"
