@@ -111,12 +111,16 @@ tree mode `run` (editor-wide, like `gfile`). The program gets no keys.
 | `j` / `k`, `ctrl-d` / `ctrl-u`, `g g` / `G` | scroll the terminal |
 | `b` / `tab` | back to the previous buffer (`buf.switch.last`); it keeps running |
 | `K` | kill: SIGTERM, then SIGKILL after 2 s |
-| `y` | snapshot: copy the terminal's text so far into a new plain buffer |
+| `y` / `p` | copy the terminal's selection (to the clipboard and the registers) / paste the clipboard into the program |
+| `Y` | snapshot: copy the terminal's text so far into a new plain buffer |
 | `?` | help |
 
 In **interactive** mode every key goes to the program, including esc, ctrl-c and
 `:`, so vim, less, htop and REPLs work. Only `ctrl!` (ctrl pressed and released
 alone, which programs never see) is the editor's: it returns to non-interactive.
+`ctrl-shift-c` / `ctrl-shift-v` copy / paste, as in terminal programs (and in
+rterm, `~/Drive/code/terminal`), and right-click opens a Copy / Paste menu. The
+colors are rterm's scheme (`cnf.terminal.foreground` / `background` / `palette`).
 This uses the existing passthrough (`@kbd_passthrough`), plus one check for
 `ctrl!` in the key handler (`gui.rb`).
 
@@ -229,7 +233,7 @@ its row, in the order they were started:
 ### What it is
 
 A per-buffer toggle, `style.markup.toggle` (menu View ▸ Hide markup, key
-`C , t m`). Off by default (`cnf.hpt.hide_markup = false`). When it's on:
+`C , /`). Off by default (`cnf.hpt.hide_markup = false`). When it's on:
 
 - The marks are hidden: `⦁` `╱` around bold/italic, `❙` around titles, the
   leading `◼…` and the space after it in headings, and the brackets of plain
@@ -244,7 +248,7 @@ It's always on for read-only help pages, as now. A status bar badge `HPT` shows
 when it's on. The mode is remembered per file in the session.
 
 Later: an option to show the markup of **the cursor's line only**, instead of
-switching the whole buffer with `C , t m` (see "Later").
+switching the whole buffer with `C , /` (see "Later").
 
 ### Same text, hidden chars
 
@@ -409,7 +413,7 @@ long time, which is a good sign.
   link goes before the button.
 - `x` / backspace / a range delete that touches a button deletes the whole link.
   Undo brings it back.
-- To edit a button's label, command or cwd: turn the mode off (`C , t m`), edit,
+- To edit a button's label, command or cwd: turn the mode off (`C , /`), edit,
   turn it on. Or action `style.button.edit` (key `C , t e` on the button) opens a
   form with Label, Command and Directory fields.
 
@@ -539,7 +543,7 @@ Done, with tests (`tests/test_run_buffer.rb`, `tests/test_hpt_hidden_markup.rb`)
 - Trust (`term_button_run`): dialog, `trusted_commands.json`, `cnf.hpt.trusted_dirs`.
 
 Changed from the plan:
-- Keys: `C , t m` (toggle) and `C , t e` (edit button), not `C , h m` / `C , h e`:
+- Keys: `C , /` (toggle; first `C , t m`) and `C , t e` (edit button), not `C , h m` / `C , h e`:
   `C , h` is `file.history`, and a longer binding under it would make `, h` wait for
   another key. Action ids are in the `style` namespace (`style.markup.toggle`,
   `style.button.edit`, `style.char.pick*`).

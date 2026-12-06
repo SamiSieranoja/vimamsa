@@ -550,7 +550,7 @@ Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines
 
 - **Command buttons, terminal run buffers, hidden markup** (2026-12-03, `553de1b`):
   `⟦sh:LABEL|COMMAND⟧` buttons run commands in a VTE terminal inside the editor (terminal
-  module), output kept as text and in a run history; `, t m` hides hyperplaintext marks
+  module), output kept as text and in a run history; `, /` hides hyperplaintext marks
   while the text stays editable. `doc/terminal_buttons_plan.md`.
 - **File manager: jump labels at list end, key bar, image preview** (2026-12-01, `96d98ef`):
   easy jump no longer rebuilds the list (that reset the scroll, hiding the labels); a

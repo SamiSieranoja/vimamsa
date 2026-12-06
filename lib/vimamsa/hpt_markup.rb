@@ -1,6 +1,6 @@
 module Vimamsa
 # Hidden-markup mode for hyperplaintext (doc/terminal_buttons_plan.md, part 2
-# and 3). Per buffer (Buffer#hpt_hidden, C , t m): the marks ⦁ ╱ around
+# and 3). Per buffer (Buffer#hpt_hidden, C , /): the marks ⦁ ╱ around
 # bold/italic, ❙ around titles, the ◼ heading prefix and the brackets of
 # plain ⟦file⟧ links are hidden with the invisible GTK tag; ⟦sh:…⟧, ⟦sh!:…⟧
 # and ⟦run:…⟧ links are drawn as buttons. The Buffer, the GTK buffer and the
@@ -414,8 +414,8 @@ end
 
 # Moves the cursor of b off a hidden char, on in the direction it moved (a
 # step onto a hidden char would look like no move). Help pages (read-only)
-# hide only ⦁; hidden-markup mode, all marks. In Command mode the cursor
-# doesn't go onto the line end to get off a mark at the end of a line.
+# hide only ⦁; hidden-markup mode, all marks. Moving on may end on the line
+# end, as l does anyway.
 def hpt_skip_hidden_marks(b)
   return if b.nil?
   return unless b.hpt_hidden || b.read_only
@@ -427,11 +427,6 @@ def hpt_skip_hidden_marks(b)
     dir = pos < last ? -1 : 1
     p = pos
     p += dir while p > 0 && p < b.size - 1 && hidden.call(p)
-    if dir == 1 && b[p] == "\n" && vma.kbd.get_mode != :insert
-      q = pos
-      q -= 1 while q > 0 && hidden.call(q)
-      p = q if !hidden.call(q) && b[q] != "\n"
-    end
     # at the start or end of the buffer: the other way
     p -= dir while p > 0 && p < b.size - 1 && hidden.call(p)
     b.set_pos(p) if p != b.pos
@@ -467,6 +462,25 @@ end
 
 def hpt_command_hint
   $hpt_command_hint ||= HptCommandHint.new
+end
+
+# The cursor moved without a key action (a mouse click): off hidden marks,
+# and the command overlay for the button it is on, or none
+def hpt_cursor_moved(b)
+  return if b.nil?
+  if b.hpt_hidden
+    # a click on a button's (hidden) link text: onto the button
+    bt = hpt_button_at(b, b.pos)
+    b.set_pos(bt[0]) if bt && bt[0] != b.pos
+    hpt_skip_hidden_marks(b)
+  end
+  hpt_update_command_hint(b) if b.hpt_hidden || $hpt_command_hint&.text
+end
+
+# The shift! picker's overlay: its own widget, so the command hint (hidden
+# after each key action when the cursor isn't on a button) leaves it alone
+def hpt_char_picker
+  $hpt_char_picker ||= HptCommandHint.new
 end
 
 class HptCommandHint
@@ -506,7 +520,14 @@ class HptCommandHint
     GLib::Idle.add { place(b); false }
   end
 
+  # Placed again for the cursor's current place (after a scroll)
+  def replace
+    return unless @widget.visible? && @buf
+    GLib::Idle.add { place(@buf); false }
+  end
+
   def place(b)
+    @buf = b
     v = vma.gui.view
     return if v.nil? || !@widget.visible?
     x, y = v.pos_to_coord(b.pos)
@@ -571,7 +592,7 @@ def hpt_toggle_markup(b = vma.buf)
   hpt_update_status(b)
   hpt_skip_hidden_marks(b)
   b.view&.set_cursor_pos(b.pos)
-  message(b.hpt_hidden ? "Markup hidden (C , t m shows it)" : "Markup shown")
+  message(b.hpt_hidden ? "Markup hidden (C , / shows it)" : "Markup shown")
 end
 
 # Buttons of b in pos range a..b (easy jump targets)
@@ -599,13 +620,13 @@ def hpt_insert_picker_start
   return if entries.empty?
   $hpt_picker_entries = entries
   text = entries.each_with_index.map { |e, i| "#{HPT_PICK_KEYS[i]} #{e.delete("|")}" }.join("   ") + "   esc cancel"
-  hpt_command_hint.show_text(text, vma.buf)
+  hpt_char_picker.show_text(text, vma.buf)
   vma.kbd.set_mode(:hptchars)
 end
 
 def hpt_insert_picker_pick(i)
   e = ($hpt_picker_entries || [])[i]
-  hpt_command_hint.show_text(nil, nil)
+  hpt_char_picker.show_text(nil, nil)
   vma.kbd.to_previous_mode
   return if e.nil?
   b = vma.buf
@@ -617,13 +638,13 @@ def hpt_insert_picker_pick(i)
 end
 
 def hpt_insert_picker_cancel
-  hpt_command_hint.show_text(nil, nil)
+  hpt_char_picker.show_text(nil, nil)
   vma.kbd.to_previous_mode
 end
 
 def hpt_markup_init
   reg_act("style.markup.toggle", proc { hpt_toggle_markup }, "Hide/show the hyperplaintext markup (⦁ ╱ ❙ ◼ ⟦⟧) of this buffer")
-  bindkey "C , t m", "style.markup.toggle"
+  bindkey "C , /", "style.markup.toggle"
   reg_act("style.button.edit", proc { hpt_edit_button }, "Edit the label, command and directory of the ⟦sh:…⟧ button under the cursor")
   bindkey "C , t e", "style.button.edit"
   vma.kbd.add_mode("hptchars", :hptchars, :insert, name: "Insert char")

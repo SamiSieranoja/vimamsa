@@ -508,8 +508,9 @@ class VMAgui
 
   # While keys pass through to a widget (@kbd_passthrough, e.g. a terminal
   # in interactive mode), a proc called with (keyval, :key_press/:key_release)
-  # for each key, so the widget's owner can catch its own way out (ctrl!)
+  # for each key, so the widget's owner can catch its own way out (ctrl!).
   # Key releases also get the modifier state (Gdk::ModifierType).
+  # A key press it returns true for doesn't reach the widget.
   attr_accessor :passthrough_watch
 
   def kbd_passthrough=(on)
@@ -684,7 +685,8 @@ class VMAgui
       # @entry_has_focus is set explicitly via notify_entry_focus by those widgets.
       next false if @entry_has_focus
       if @kbd_passthrough
-        @passthrough_watch&.call(keyval, :key_press)
+        # true: the watcher used the key itself (e.g. a terminal's ctrl-shift-c)
+        next true if @passthrough_watch&.call(keyval, :key_press) == true
         next false
       end
       # A playing demo types its own keys (demo_player.rb)
@@ -1211,6 +1213,7 @@ class VMAgui
     @last_adj_time = Time.now
     sw.vadjustment.signal_connect("value-changed") { |x|
       @last_adj_time = Time.now
+      hpt_command_hint.replace if $hpt_command_hint # follows the scroll
       debug "@sw.vadjustment #{x.value}", 2
     }
     return sw

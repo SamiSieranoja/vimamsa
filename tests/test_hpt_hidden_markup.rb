@@ -201,6 +201,41 @@ class TestHptHiddenMarkup < VmaTest
     end
   end
 
+  def test_command_overlay_follows_a_mouse_move
+    with_handler do
+      b = setup_text("go ⟦sh:Run|make⟧ end\n")
+      b.set_pos(b.to_s.index("⟦"))
+      hpt_update_command_hint(b)
+      assert_eq "$ make", hpt_command_hint.text
+      assert hpt_command_hint.widget.visible?
+      # a click elsewhere (VSourceView's click handler calls hpt_cursor_moved)
+      b.set_pos(0)
+      hpt_cursor_moved(b)
+      assert hpt_command_hint.text.nil?
+      assert !hpt_command_hint.widget.visible?, "the overlay goes"
+      # a click on hidden link text lands on the button and shows its command
+      b.set_pos(b.to_s.index("make"))
+      $hpt_mark_last_pos[b.id] = 0
+      hpt_cursor_moved(b)
+      assert_eq b.to_s.index("⟦"), b.pos
+      assert_eq "$ make", hpt_command_hint.text
+    end
+  end
+
+  def test_l_moves_past_a_button_at_the_end_of_a_line
+    with_handler do
+      b = setup_text("ab\n⟦sh:X|ls⟧\nmore\n")
+      at = b.to_s.index("⟦")
+      b.set_pos(at)
+      keys("l")
+      assert_eq b.to_s.index("\nmore"), b.pos, "on past the hidden link"
+      keys("l")
+      assert_eq "m", b[b.pos]
+      keys("h h")
+      assert_eq at, b.pos, "h goes back onto the button"
+    end
+  end
+
   def test_button_without_the_terminal_module_is_dimmed
     old = $hpt_link_handlers&.delete("sh")
     b = setup_text("⟦sh:Run|echo a⟧\n")
@@ -239,6 +274,16 @@ class TestHptHiddenMarkup < VmaTest
     assert_eq "Build", btn.label
   end
 
+  def test_comma_slash_toggles_hidden_markup
+    b = vma.buf
+    b.set_content("a ⦁b⦁\n")
+    b.set_language("hyperplaintext")
+    keys(", /")
+    assert_eq true, b.hpt_hidden
+    keys(", /")
+    assert_eq false, b.hpt_hidden
+  end
+
   def test_status_badge_follows_the_buffer
     setup_text("a ⦁b⦁\n")
     hpt_update_status(vma.buf)
@@ -247,6 +292,23 @@ class TestHptHiddenMarkup < VmaTest
     act("style.markup.toggle")
     assert_eq false, vma.buf.hpt_hidden
     assert ind[:hpt].nil?, "gone with the markup shown"
+  end
+
+  def test_shift_picker_is_shown
+    setup_text("x\n") # hidden markup in use: its after-action watch is on
+    b = vma.buf
+    b.hpt_hidden = false
+    b.set_pos(0)
+    keys("i shift")
+    assert_mode :hptchars
+    w = hpt_char_picker.widget
+    assert w.visible?, "the picker is shown"
+    assert hpt_char_picker.text.include?("3 ⦁"), hpt_char_picker.text.to_s
+    assert w.parent, "in the column's overlay"
+    keys("esc")
+    assert_mode :insert
+    assert !w.visible?, "hidden after esc"
+    keys("esc")
   end
 
   def test_shift_picker_inserts_markup_chars

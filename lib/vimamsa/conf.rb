@@ -170,7 +170,14 @@ cnf.fold.start_closed = true  # collapse {{{ ... }}} marker folds when a file is
 cnf.modules.color_highlight.enabled = true   # paint #rrggbb hex codes with their color
 
 cnf.terminal.scrollback = 10000  # lines a run buffer's terminal keeps (terminal module)
-cnf.hpt.hide_markup = false  # hide hyperplaintext marks (⦁ ╱ ❙ ◼ ⟦⟧) in new .txt buffers (C , t m toggles)
+# Largest run history file (get_data_path("runs")); longer output keeps its end. 0: no limit
+cnf.terminal.run_history_max_bytes = 1_000_000
+# The run buffers' terminal colors: foreground, background, the 16 ANSI colors
+cnf.terminal.foreground = "#deddda"
+cnf.terminal.background = "#000000"
+cnf.terminal.palette = %w[#073542 #dc352f #b3faa7 #b58c00 #2686d2 #d3367e #2aa19c #eee9d5
+                          #002b36 #cb4e16 #586e75 #657a83 #839396 #6c6fc4 #93a1a0 #fdf7e3]
+cnf.hpt.hide_markup = false  # hide hyperplaintext marks (⦁ ╱ ❙ ◼ ⟦⟧) in new .txt buffers (C , / toggles)
 cnf.hpt.trusted_dirs = []  # ⟦sh:…⟧ buttons in files under these directories run without asking
 # shift! in Insert mode: a picker for these (a "|" in a snippet is where the cursor goes)
 cnf.hpt.insert_chars = ["⟦", "⟧", "⦁", "╱", "❙", "◼", "⟦sh:|⟧"]

@@ -439,6 +439,8 @@ class VSourceView < GtkSource::View
       end
 
       @bufo.set_pos(i) if !i.nil?
+      # A key action does this after each key (hidden-markup mode)
+      hpt_cursor_moved(@bufo)
       if n_press == 2
         #TODO: refactor to have one function for all line actions
         # Same as Enter (Buffer#handle_line_action): the buffer's own line
@@ -929,8 +931,9 @@ class VSourceView < GtkSource::View
 
     # Sometimes we lose focus and the cursor vanishes because of that
     # TODO: determine why&when
-    # Not when an entry widget (e.g. the ":" command line) has focus on purpose.
-    if !self.has_focus? and !vma.gui.entry_focused?
+    # Not when an entry widget (e.g. the ":" command line) has focus on purpose,
+    # nor while keys pass through to another widget (a terminal in interactive mode).
+    if !self.has_focus? and !vma.gui.entry_focused? and !vma.gui.kbd_passthrough?
       self.grab_focus
       self.cursor_visible = false
       self.cursor_visible = true

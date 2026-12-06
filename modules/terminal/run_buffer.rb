@@ -228,12 +228,28 @@ class RunJob
     head += ["# started: #{@started.strftime("%Y-%m-%d %H:%M:%S")}",
              "# duration: #{format("%.1f", @ended - @started)} s",
              "# exit: #{@signal ? "killed (signal #{@signal})" : @exit_code}"]
-    File.write(fn, head.join("\n") + "\n\n" + out + "\n")
+    head = head.join("\n") + "\n\n"
+    out = RunJob.history_tail(out, cnf.terminal.run_history_max_bytes!.to_i, head.bytesize + 1)
+    File.write(fn, head + out + "\n")
     @history_file = fn
   rescue SystemCallError => e
     message("Run history not saved: #{e.message}")
   end
   attr_reader :history_file
+
+  # out, or when it doesn't fit in limit bytes (less the reserved ones, the
+  # file's header) its last whole lines after a note of what was cut.
+  # limit <= 0: no limit.
+  def self.history_tail(out, limit, reserved = 0)
+    return out if limit <= 0
+    max = limit - reserved
+    return out if out.bytesize <= max
+    note = "[... %d bytes cut: run history files keep at most cnf.terminal.run_history_max_bytes ...]\n"
+    keep = [max - (note % out.bytesize).bytesize - 1, 0].max
+    tail = out.byteslice(out.bytesize - keep, keep).scrub("")
+    tail = tail.sub(/\A[^\n]*\n/, "") if tail.size < out.size # start at a whole line
+    (note % (out.bytesize - tail.bytesize)) + tail
+  end
 
   # SIGTERM to the command's process group, SIGKILL 2 s later
   def kill
@@ -299,12 +315,50 @@ class RunJob
              (keyval == Gdk::Keyval::KEY_Caps_Lock && state&.control_mask?)
       if ev == :key_press
         last = keyval
+        interactive_key(keyval)
       elsif ctrl && last == keyval
         GLib::Idle.add { leave_interactive; false }
+        nil
       end
     end
+    # (VSourceView#draw_cursor, after this key's action, leaves the focus
+    # alone while keys pass through)
     @term.grab_focus
     @view&.update_summary
+  end
+
+  # ctrl-shift-c / ctrl-shift-v in interactive mode: copy / paste, as in
+  # terminal programs. true: the key doesn't go to the program.
+  def interactive_key(keyval)
+    m = vma.kbd.modifiers
+    return nil unless m[:ctrl] && m[:shift]
+    case keyval
+    when Gdk::Keyval::KEY_C, Gdk::Keyval::KEY_c then copy_selection
+    when Gdk::Keyval::KEY_V, Gdk::Keyval::KEY_v then paste
+    else return nil
+    end
+    true
+  end
+
+  def selected_text
+    @term&.get_text_selected(Vte::Format::TEXT).to_s
+  rescue StandardError
+    ""
+  end
+
+  # The terminal's selection to the clipboard and the registers (so p in a
+  # buffer puts it too)
+  def copy_selection
+    t = selected_text
+    return message("Nothing selected (select with the mouse)") if t.empty?
+    vma.clipboard.set(t)
+    message("Copied #{t.lines.size > 1 ? "#{t.lines.size} lines" : "\"#{t[0, 40]}\""}")
+  end
+
+  # The system clipboard to the program, as typed (bracketed paste if it asks)
+  def paste
+    return unless running? && @term
+    @term.paste_clipboard
   end
 
   def leave_interactive
@@ -367,27 +421,63 @@ class RunView < Gtk::Box
   end
 
   def apply_theme
-    scheme = vma.buf&.view&.buffer&.style_scheme
-    style = scheme&.get_style("text")
-    bg = style&.background || "#000000"
-    fg = style&.foreground || "#dddddd"
+    # The terminal's colors: cnf.terminal.foreground / background / palette
+    fg = cnf.terminal.foreground!.to_s
+    bg = cnf.terminal.background!.to_s
+    palette = Array(cnf.terminal.palette!).map(&:to_s)
     css = Gtk::CssProvider.new
     css.load(data: ".run-view { background-color: #{bg}; color: #{fg}; }")
     style_context.add_provider(css, Gtk::StyleProvider::PRIORITY_APPLICATION)
     @summary.style_context.add_provider(css, Gtk::StyleProvider::PRIORITY_APPLICATION)
     begin
-      @job.term.set_colors(Gdk::RGBA.parse(fg), Gdk::RGBA.parse(bg), nil)
-    rescue StandardError
+      pal = palette.size == 16 ? palette.map { |c| Gdk::RGBA.parse(c) } : nil
+      @job.term.set_colors(Gdk::RGBA.parse(fg), Gdk::RGBA.parse(bg), pal)
+    rescue StandardError => e
+      debug "run view colors: #{e.message}"
     end
+    add_context_menu
+  end
+
+  # Right-click in the terminal: Copy (with a selection) / Paste
+  def add_context_menu
+    click = Gtk::GestureClick.new
+    click.button = 3
+    click.signal_connect("pressed") { |_g, _n, x, y| show_context_menu(x, y) }
+    @job.term.add_controller(click)
+  end
+
+  def show_context_menu(x, y)
+    items = []
+    items << ["Copy", -> { @job.copy_selection }] unless @job.selected_text.empty?
+    items << ["Paste", -> { @job.paste }]
+    box = Gtk::Box.new(:vertical, 0)
+    pop = Gtk::Popover.new
+    pop.set_parent(@job.term)
+    pop.set_pointing_to(Gdk::Rectangle.new(x.to_i, y.to_i, 1, 1))
+    chosen = nil
+    items.each do |label, act|
+      btn = Gtk::Button.new(label: label)
+      btn.set_has_frame(false)
+      btn.signal_connect("clicked") { chosen = act; pop.popdown }
+      box.append(btn)
+    end
+    pop.child = box
+    # The action runs once the popover has closed (its grab is gone)
+    pop.signal_connect("closed") do
+      pop.unparent
+      act = chosen
+      GLib::Idle.add { act&.call; false } if act
+    end
+    pop.popup
   end
 
   def update_summary
     j = @job
     first = if j.interactive?
-              "<b>INTERACTIVE</b>   <b>ctrl!</b> back to run mode"
+              "<b>INTERACTIVE</b>   <b>ctrl!</b> back to run mode   <b>ctrl-shift-c</b> copy   <b>ctrl-shift-v</b> paste"
             else
-              "<b>RUN</b>   <b>ctrl!</b> interactive   <b>j/k</b> scroll   <b>b</b> back   " \
-              "<b>K</b> kill   <b>y</b> snapshot   <b>?</b> help"
+              "<b>RUN</b>   <b>ctrl!</b> interactive   <b>j/k</b> scroll   <b>y</b> copy   <b>p</b> paste   " \
+              "<b>b</b> back   <b>K</b> kill   <b>Y</b> snapshot   <b>?</b> help"
             end
     cwd = j.cwd.to_s.sub(/\A#{Regexp.escape(Dir.home)}/, "~")
     second = "#{CGI.escapeHTML(j.title)}   running #{j.elapsed} s   cwd #{CGI.escapeHTML(cwd)}"
@@ -536,10 +626,13 @@ def run_key_actions = [
   ["term.run.bottom", ["G"], proc { term_run_job&.scroll_to(:bottom) }, "Run buffer: scroll to the bottom"],
   ["term.run.back", ["b", "tab"], proc { call_action("buf.switch.last") }, "Run buffer: back to the previous buffer (the command keeps running)"],
   ["term.run.kill", ["K"], proc { term_run_job&.kill }, "Run buffer: kill the command"],
-  ["term.run.snapshot", ["y"], proc { term_run_job&.snapshot }, "Run buffer: copy the text so far into a new buffer"],
+  ["term.run.copy", ["y"], proc { term_run_job&.copy_selection }, "Run buffer: copy the terminal's selection"],
+  ["term.run.paste", ["p"], proc { term_run_job&.paste }, "Run buffer: paste the clipboard into the program"],
+  ["term.run.snapshot", ["Y"], proc { term_run_job&.snapshot }, "Run buffer: copy the text so far into a new buffer"],
   ["term.run.help", ["?"], proc {
     message("Run buffer: ctrl! interactive (ctrl! again: back) · j/k scroll · ctrl-d/u half page · " \
-            "gg/G top/bottom · b back · K kill · y snapshot")
+            "gg/G top/bottom · y copy selection · p paste · b back · K kill · Y snapshot · " \
+            "interactive: ctrl-shift-c / ctrl-shift-v copy / paste")
   }, "Run buffer: key help"],
 ]
 

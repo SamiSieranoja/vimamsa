@@ -77,6 +77,80 @@ class TestRunBuffer < VmaTest
     end
   end
 
+  def press_release(name)
+    kv = Gdk::Keyval.from_name(name)
+    v = vma.buf.view
+    v.handle_key_event(kv, "", :key_press)
+    v.handle_key_event(kv, "", :key_release)
+    drain_idle
+  end
+
+  def test_ctrl_tap_gives_the_terminal_the_focus
+    load_module
+    job = term_run("sleep 30", cwd: Dir.tmpdir)
+    drain_idle
+    press_release("Control_L") # through the view, as a real key (draws the cursor after)
+    assert_eq true, job.interactive?
+    # (focus_widget: has_focus? needs an active window, which a headless one isn't)
+    assert vma.gui.window.focus_widget.equal?(job.term), "focus in the terminal, not #{vma.gui.window.focus_widget.class}"
+    vma.buf.view.draw_cursor
+    assert vma.gui.window.focus_widget.equal?(job.term), "drawing the cursor leaves the focus alone"
+    ctrl = Gdk::Keyval::KEY_Control_L
+    vma.gui.passthrough_watch.call(ctrl, :key_press)
+    vma.gui.passthrough_watch.call(ctrl, :key_release)
+    drain_idle
+    assert_eq false, job.interactive?
+    assert vma.gui.window.focus_widget.equal?(vma.buf.view), "back to the editor"
+    job.kill
+    assert wait_until { !job.running? }
+  end
+
+  # Caps Lock remapped to Control sends Caps_Lock, with Control in the state
+  # on release: its tap leaves interactive mode. A plain Caps Lock doesn't.
+  def test_caps_lock_as_ctrl_leaves_interactive_mode
+    load_module
+    job = term_run("sleep 30", cwd: Dir.tmpdir)
+    drain_idle
+    act("term.run.interactive")
+    assert_eq true, job.interactive?
+    caps = Gdk::Keyval::KEY_Caps_Lock
+    vma.gui.passthrough_watch.call(caps, :key_press)
+    vma.gui.passthrough_watch.call(caps, :key_release, Gdk::ModifierType.new(0))
+    drain_idle
+    assert_eq true, job.interactive?, "plain caps lock must not leave"
+    vma.gui.passthrough_watch.call(caps, :key_press)
+    vma.gui.passthrough_watch.call(caps, :key_release, Gdk::ModifierType::CONTROL_MASK)
+    drain_idle
+    assert_eq false, job.interactive?
+    job.kill
+    assert wait_until { !job.running? }
+  end
+
+  def test_copy_and_paste
+    load_module
+    job = term_run("echo copy-me-123; read x; echo got $x", cwd: Dir.tmpdir)
+    assert wait_until { job.terminal_text.include?("copy-me-123") }
+    job.term.select_all
+    keys("y")
+    assert vma.registers['"'].text.include?("copy-me-123"), vma.registers['"'].text.inspect
+    # ctrl-shift-c in interactive mode copies too, and doesn't reach the program
+    vma.registers.store("other", linewise: false, kind: :yank)
+    act("term.run.interactive")
+    m = vma.kbd.modifiers
+    m[:ctrl] = m[:shift] = true
+    assert_eq true, vma.gui.passthrough_watch.call(Gdk::Keyval::KEY_C, :key_press)
+    m[:ctrl] = m[:shift] = false
+    assert vma.registers['"'].text.include?("copy-me-123")
+    job.leave_interactive
+    # p pastes the clipboard into the program
+    set_system_clipboard("pasted-456\n")
+    drain_idle
+    keys("p")
+    assert wait_until { !job.running? }, job.terminal_text.to_s
+    drain_idle
+    assert job.buf.to_s.include?("got pasted-456"), job.buf.to_s
+  end
+
   def test_kill_and_back_keep_running
     load_module
     job = term_run("sleep 100", cwd: Dir.tmpdir)
@@ -268,24 +342,31 @@ class TestRunBuffer < VmaTest
     g.toggle_two_column if !was && g.two_column
   end
 
-  # Caps Lock remapped to Control sends Caps_Lock, with Control in the state
-  # on release: its tap leaves interactive mode. A plain Caps Lock doesn't.
-  def test_caps_lock_as_ctrl_leaves_interactive_mode
+  def test_history_tail_keeps_the_end_within_the_limit
     load_module
-    job = term_run("sleep 30", cwd: Dir.tmpdir)
-    drain_idle
-    act("term.run.interactive")
-    assert_eq true, job.interactive?
-    caps = Gdk::Keyval::KEY_Caps_Lock
-    vma.gui.passthrough_watch.call(caps, :key_press)
-    vma.gui.passthrough_watch.call(caps, :key_release, Gdk::ModifierType.new(0))
-    drain_idle
-    assert_eq true, job.interactive?, "plain caps lock must not leave"
-    vma.gui.passthrough_watch.call(caps, :key_press)
-    vma.gui.passthrough_watch.call(caps, :key_release, Gdk::ModifierType::CONTROL_MASK)
-    drain_idle
-    assert_eq false, job.interactive?
-    job.kill
-    assert wait_until { !job.running? }
+    out = (1..2000).map { |i| "line #{i} äö" }.join("\n")
+    assert_eq out, Vimamsa::RunJob.history_tail(out, 0)
+    assert_eq out, Vimamsa::RunJob.history_tail(out, 1_000_000, 200)
+    cut = Vimamsa::RunJob.history_tail(out, 5000, 200)
+    assert cut.bytesize <= 4800, "#{cut.bytesize} bytes"
+    assert cut.start_with?("[... "), cut[0, 80]
+    assert cut.end_with?("line 2000 äö")
+    assert cut.lines[1].start_with?("line "), "starts at a whole line: #{cut.lines[1]}"
+    assert cut.valid_encoding?
+  end
+
+  def test_history_file_is_limited
+    load_module
+    old = cnf.terminal.run_history_max_bytes!
+    cnf.terminal.run_history_max_bytes = 3000
+    Dir.mktmpdir("vma-run-") do |dir|
+      job = run_and_wait("seq 1 5000", cwd: dir)
+      assert File.size(job.history_file) <= 3000, "#{File.size(job.history_file)} bytes"
+      hist = File.read(job.history_file)
+      assert hist.include?("# command: seq 1 5000"), hist[0, 200]
+      assert hist.rstrip.end_with?("5000"), hist[-100..]
+    end
+  ensure
+    cnf.terminal.run_history_max_bytes = old
   end
 end

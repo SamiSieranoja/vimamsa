@@ -251,7 +251,7 @@ Syntax:
 
 **Hyperplaintext: hidden markup and command buttons**
 
-`, t m` hides the markup of a hyperplaintext (.txt) buffer: `⦁bold⦁` shows as
+`, /` hides the markup of a hyperplaintext (.txt) buffer: `⦁bold⦁` shows as
 bold, headings without `◼`, and the text stays editable (the file keeps the marks;
 `cnf.hpt.hide_markup = true` hides them in new buffers). `shift!` in Insert mode
 opens a picker for the markup characters (`cnf.hpt.insert_chars`).
@@ -261,7 +261,10 @@ drawn as a button that runs COMMAND (`cwd=DIR` is optional; `⟦sh!:…⟧` show
 output). Click it, or press `enter` on it (easy jump `s` labels buttons too); the
 first run in a file asks, `cnf.hpt.trusted_dirs` lists directories that don't. The
 command runs in a terminal inside the editor, listed under its file in the file
-panel; `ctrl!` makes it interactive (keys go to the program) and back. When it
+panel; `ctrl!` makes it interactive (keys go to the program) and back. Copy the
+terminal's selection with `y` (`ctrl-shift-c` when interactive) and paste into the
+program with `p` (`ctrl-shift-v`), or right-click; the colors are
+`cnf.terminal.foreground` / `background` / `palette`. When it
 exits, the buffer keeps its output as text, and every run is saved in
 `~/.local/share/vimamsa/runs`. `, t e` on a button edits it. Action `term.run` runs
 any command this way.
