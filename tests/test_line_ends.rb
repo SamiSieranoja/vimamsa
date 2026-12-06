@@ -38,14 +38,20 @@ class TestLineEnds < VmaTest
   end
 
   # 3 MB with one non-ASCII character: the old code took seconds (13 s at
-  # 5.5 MB), the new one well under 0.1 s. The bound is loose for slow
-  # machines (the test VM once took 1.0 s).
+  # 5.5 MB), the new one well under 0.1 s.
+  # Linear, not quadratic: 4x the text takes about 4x the time (quadratic: 16x).
+  # A ratio, not a time limit, so a slow or busy machine doesn't fail it.
   def test_scan_indexes_utf8_is_not_quadratic
-    txt = "ä" + ("the quick brown fox jumps over the lazy dog 0123456789\n" * 55_000)
-    res = nil
-    t = Benchmark.realtime { res = scan_indexes(txt, /\n/) }
+    line = "the quick brown fox jumps over the lazy dog 0123456789\n"
+    small = "ä" + line * 13_750
+    big = "ä" + line * 55_000
+    res = scan_indexes(big, /\n/)
     assert_eq 55_000, res.size
-    assert_eq txt.size - 1, res.last
-    assert t < 2.0, "scan_indexes took #{t.round(2)} s for 3 MB of UTF-8"
+    assert_eq big.size - 1, res.last
+    best = ->(txt) { (1..3).map { Benchmark.realtime { scan_indexes(txt, /\n/) } }.min }
+    best.(small) # warm up
+    ts, tb = best.(small), best.(big)
+    ratio = tb / [ts, 1e-4].max
+    assert ratio < 9, "4x the text took #{ratio.round(1)}x the time (#{ts.round(3)} s, #{tb.round(3)} s): quadratic?"
   end
 end
