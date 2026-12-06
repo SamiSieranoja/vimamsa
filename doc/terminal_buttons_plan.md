@@ -332,11 +332,11 @@ on the visible text comes later.
 at the cursor with the markup characters, each with a key:
 
 ```
-1 ⟦   2 ⟧   3 ⦁   4 ╱   5 ❙   6 ◼   7 ⟦sh:|⟧   esc cancel
+a ⟦   s ⟧   d ⦁   f ╱   g ❙   h ◼   j ⟦sh:|⟧   esc cancel
 ```
 
-Pressing a key inserts that text and closes the overlay. Easy jump style
-labels (`a`, `s`, `d`, …) instead of digits are an option. The list is
+Pressing a key inserts that text and closes the overlay. The labels are letters,
+home row first as in easy jump (first digits). The list is
 `cnf.hpt.insert_chars` (an array of strings, so a whole snippet like `⟦sh:|⟧`
 works too; after a snippet, the cursor goes to its first `|`, so the label can be
 typed there). It works in any

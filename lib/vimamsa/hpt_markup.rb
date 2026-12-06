@@ -651,7 +651,8 @@ def hpt_button_positions(b, from, to)
 end
 
 # ── shift! in Insert mode: a picker for the markup characters ─────────────
-HPT_PICK_KEYS = %w[1 2 3 4 5 6 7 8 9 a s d f g h j k l]
+# Labels of the shift! picker: home row first, as easy jump
+HPT_PICK_KEYS = %w[a s d f g h j k l q w e r t y u i o p]
 
 def hpt_insert_char_entries
   Array(cnf.hpt.insert_chars!).map(&:to_s).reject(&:empty?).first(HPT_PICK_KEYS.size)

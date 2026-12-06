@@ -335,7 +335,7 @@ class TestHptHiddenMarkup < VmaTest
     assert_mode :hptchars
     w = hpt_char_picker.widget
     assert w.visible?, "the picker is shown"
-    assert hpt_char_picker.text.include?("3 ⦁"), hpt_char_picker.text.to_s
+    assert hpt_char_picker.text.include?("d ⦁"), hpt_char_picker.text.to_s
     assert w.parent, "in the column's overlay"
     keys("esc")
     assert_mode :insert
@@ -350,11 +350,11 @@ class TestHptHiddenMarkup < VmaTest
     keys("i")
     act("style.char.pick")
     assert_mode :hptchars
-    keys("3")
+    keys("d")
     assert_mode :insert
     assert_buf "a⦁b\n"
     act("style.char.pick")
-    keys("7") # ⟦sh:|⟧: the cursor where the label goes
+    keys("j") # ⟦sh:|⟧: the cursor where the label goes
     assert_buf "a⦁⟦sh:⟧b\n"
     type("L")
     keys("esc")
