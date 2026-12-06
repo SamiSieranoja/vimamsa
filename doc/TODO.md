@@ -13,6 +13,46 @@ into an item here.
 
 ## Open
 
+### Found in the 0.1.30 release checks (2026-12-06)
+
+From the code review of `v0.1.29..HEAD` and the release checks (demo replay,
+startup time, AppImage, gem install on a blank VM). The large new modules
+(graphical file manager, run buffer, dictation) were only skimmed in the review.
+- **Outline panel stays "(no LSP)"** for a newly opened file: LSP servers start in
+  the background and `LangSrv.get` is nil until ready, but nothing refreshes the
+  panel when `init_lsp`'s `when_ready` runs (`gui_outline_panel.rb:91`;
+  `lsp_print_functions` has the same gap during startup).
+- **AppImage `--wait`:** the launcher starts the editor as a detached child and
+  exits when the buffer closes; the AppImage runtime then unmounts the image the
+  editor still runs from (later lazy loads fail). Start it through `$APPIMAGE`, or
+  keep the launcher alive (`exe/vimamsa:127`).
+- **`--wait` launcher runs with GC off** (`exe/vimamsa:5`; only `Editor#start`
+  turns it on) while it polls the marker for as long as the message is open.
+  Also `doc/code_review_report.md` items 5 and 6 (`--wait` acknowledgement and
+  exit codes; launcher requests written atomically).
+- **2 s startup wait when stdin is a silent pipe** and stdout isn't a terminal
+  (some launchers, scripts with redirected output): `StdinInput.capture`
+  `first_data_timeout` (`stdin_input.rb`, since `12b717ca`). It made the startup
+  check read +40% until `perf_startup` gave the editor `/dev/null`.
+- **`shift!` picker in every buffer:** a lone Shift tap in Insert mode opens it in
+  code files too, and the next home-row letter inserts a mark. Limit `I shift!` to
+  hyperplaintext / hidden-markup buffers, or make it opt-in (`hpt_markup.rb`).
+- **Fold toggles are logged as empty undo steps** (`buffer_history.rb:122`): after
+  a restart `u` seems to do nothing a few times. Don't log them, or skip empty
+  steps in `history_load_undo` / `HistoryLog#stacks`.
+- **`hyperplaintext.lang` refers to undefined styles:** `decimal`, `printf`
+  (every start), and on GtkSourceView 5.12 (Ubuntu 24.04's) `def:title`,
+  `def:hyperlink`, `def:bold`. Define them or map to existing ones.
+- **Tests depend on the current directory:** run from the installed gem in an
+  unrelated directory, `TestHptHiddenMarkup#test_easy_jump_labels_buttons`,
+  `TestKeySequences#test_insert_selection_cleared_on_leaving_insert` and
+  `TestRunBuffer#test_copy_and_paste` fail (the last two only on Wayland); from the
+  gem's own dir all pass. Also: `test_run_buffer` / `test_hpt_hidden_markup` run
+  only in the xvfb containers, never on the Wayland desktop.
+- **Gem size:** `img/demo.gif` is 4 of the gem's 5 MB; leave `img/` out of
+  `spec.files`.
+- **No `--version`** option (`vimamsa --version` starts the editor).
+
 ### Command buttons / hidden markup: follow-ups
 
 Implemented (see DONE, `doc/terminal_buttons_plan.md` "Implementation status"). Left:
@@ -545,7 +585,16 @@ clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 ## DONE
 
-Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
+Format: `- **0.1.30 release fixes** (2026-12-06, `64714c0`..`718033d`): README installs from
+  source without `--local`; "Always" on a `⟦sh:…⟧` button trusts that one command,
+  not the whole file; reloads, recovery and auto-format skip the hidden-markup
+  delete adjustments (a reload could change the text), and an empty mark pair is
+  removed only at the delete; file managers move/delete a file's (or folder's) edit
+  history with it. Release checks: `perf_startup` with stdin `/dev/null`,
+  `VMA_CLONE_DEPTH`.
+- **`shift!` picker labels are letters** (2026-12-06, `ea8f6b4`): home row first, as
+  easy jump.
+- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
 - **Hidden markup remembered per file, terminal copy/paste** (2026-12-06, `bd203ae`..`e69007b`):
   each file reopens in its last `, /` mode (`hpt_hidden.json`); the toggle moved from
