@@ -18,8 +18,9 @@ module SourcePack
   # Top-level dirs left out even when tracked (img: gem build needs every
   # tracked file, so none for now)
   SKIP_DIRS = %w[]
-  # History in the copy's .git (perf_startup ref=HEAD~N needs N < this)
-  CLONE_DEPTH = 50
+  # History in the copy's .git (perf_startup ref=HEAD~N needs N < this);
+  # VMA_CLONE_DEPTH=N for an older ref (e.g. the last release)
+  CLONE_DEPTH = (ENV["VMA_CLONE_DEPTH"] || 50).to_i
   # Left out even when tracked or under SOURCE_DIRS (File.fnmatch on the
   # basename)
   COPY_EXCLUDES = %w[

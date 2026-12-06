@@ -47,7 +47,9 @@ module PerfStartup
     FileUtils.rm_f(ready)
     t0 = now
     pid = Process.spawn(RbConfig.ruby, File.join(tree, "exe/vimamsa"), "--user-dir", user_dir, *[file].compact,
-                        out: File::NULL, err: File.join(user_dir, "log.txt"))
+                        # stdin /dev/null as from a desktop launcher: an inherited pipe
+                        # makes the launcher wait for piped input (stdin_input.rb)
+                        in: File::NULL, out: File::NULL, err: File.join(user_dir, "log.txt"))
     t = nil
     loop {
       if File.exist?(ready) && (s = File.read(ready)) != ""
