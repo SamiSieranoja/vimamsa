@@ -5,7 +5,7 @@ This file is a copy: change anything in it. Undo with ⦁u⦁.
 ⦁i⦁ starts typing (Insert mode). ⦁ctrl⦁, pressed and released alone, goes back to
 Command mode, where keys move and edit: ⦁h j k l⦁ move, ⦁w b⦁ go by word.
 ⦁s⦁ is easy jump: type the label shown on a word to jump there.
-Save with ⦁ctrl-s⦁. Help ▸ Introduction has the rest.
+Save with ⦁ctrl-s⦁ or ⦁shift! s⦁. Help ▸ Introduction has the rest.
 
 ◼ Hidden markup
 This file is hyperplaintext: ⦁bold⦁, ╱italic╱ and the ◼ before headings are plain
@@ -14,8 +14,8 @@ Press ⦁, /⦁ in Command mode: the marks disappear, the styles stay, and the t
 still editable (what you delete keeps the marks around what's left). Press ⦁, /⦁
 again to see them. Each file remembers which way you left it.
 
-To style text: select it with ⦁v⦁, then ⦁, t b⦁ (bold) or ⦁, t i⦁ (italic). ⦁, t h⦁
-makes the line a heading.
+To style text: select it with ⦁v⦁, then ⦁, t b⦁ (bold) or ⦁, t i⦁ (italic).⦁⦁
+To make the line a heading:  ⦁, t <num>.⦁
 In Insert mode, tap ⦁shift⦁ alone: a picker inserts any of the mark characters.
 
 ◼◼ A smaller heading
@@ -38,6 +38,7 @@ The command runs in a terminal inside the editor, and its output stays as text.
 ◼ Images
 Drag an image file into a .txt file to show it inline (experimental):
 ⟦img:sheep.jpg⟧
+ 
 
 ◼ Make it yours
 Key bindings and settings are Ruby, in
