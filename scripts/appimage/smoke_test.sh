@@ -3,11 +3,23 @@
 # Docker, with only the libraries any desktop provides (the ones the bundle
 # leaves to the host), and run a few test files with it.
 #   scripts/appimage/smoke_test.sh build/appimage-gtk-new/Vimamsa-0.1.27-gtk4.22-x86_64.AppImage
+# Without an argument: the newest AppImage in build/appimage-gtk-new.
 # SMOKE_BASE=ubuntu:22.04 tests on 22.04 instead (the oldest the default gtk-new
 # AppImage runs on, glibc >= 2.35; doc/done/appimage.md).
 set -euo pipefail
-APPIMAGE="$(realpath "$1")"
 REPO="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
+if [ $# -ge 1 ]; then
+  APPIMAGE="$1"
+else
+  APPIMAGE="$(ls -t "$REPO"/build/appimage-gtk-new/*.AppImage 2>/dev/null | head -1 || true)"
+  if [ -z "$APPIMAGE" ]; then
+    echo "usage: $0 FILE.AppImage   (none built in build/appimage-gtk-new: scripts/appimage/build.sh)" >&2
+    exit 2
+  fi
+  echo ">> $APPIMAGE"
+fi
+[ -f "$APPIMAGE" ] || { echo "$0: no such file: $APPIMAGE" >&2; exit 2; }
+APPIMAGE="$(realpath "$APPIMAGE")"
 TESTS="${SMOKE_TESTS:-tests/test_basic_editing.rb tests/test_bundling.rb}"
 BASE="${SMOKE_BASE:-ubuntu:24.04}"
 # 24.04 renamed the ALSA library package (64-bit time_t)
