@@ -179,6 +179,18 @@ class TestSave < VmaTest
     cleanup
   end
 
+  # The reload button promises undo only when it can keep it: with closed
+  # folds the reload clears the undo history
+  def test_reload_button_label_with_folds
+    b, _path = make_file("a\n{{{ f\nx\n}}}\nb\n")
+    b.fold_reset
+    assert b.reload_button_label.include?("stay in undo")
+    b.fold_record_add(FoldRecord.new(1, "f", "{{{ f\nx\n}}}\n", 3), 2)
+    assert b.reload_button_label.include?("clears undo")
+  ensure
+    cleanup
+  end
+
   # Touched (same content) is not a change
   def test_save_after_touch_does_not_ask
     b, path = make_file("mine\n")

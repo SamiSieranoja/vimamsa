@@ -269,11 +269,13 @@ module Vimamsa
       key = st && [st.size, st.mtime.to_r, st.ino]
       return @cache if @cache && @cache_key == key
       @cache_key = key
-      @cache = st ? parse(File.binread(@file)) : { header: {}, base: nil, records: [] }
+      @cache = st ? parse(File.binread(@file)) : { header: {}, base: nil, records: [], end: 0 }
     end
 
     def parse(data)
-      out = { header: {}, base: nil, records: [] }
+      # end: where the readable part stops (a crash in the middle of an
+      # append leaves a broken block after it)
+      out = { header: {}, base: nil, records: [], end: 0 }
       return out unless data.start_with?(MAGIC)
       pos = MAGIC.bytesize
       key = nil
@@ -301,6 +303,7 @@ module Vimamsa
           out[:records] << rec
         end
       end
+      out[:end] = pos
       out
     end
 
@@ -320,6 +323,16 @@ module Vimamsa
       # no history yet (or one this key can't read): start one, without a base
       write_all(nil, []) if !exist? || !readable?
       parsed = read # current, so the new record can be added to it
+      # A broken block at the end (a crash in the middle of an append): cut it
+      # off, or the records added after it would never be read
+      if parsed[:end] < File.size(@file)
+        if parsed[:end] == 0
+          write_all(nil, [])
+        else
+          File.truncate(@file, parsed[:end])
+        end
+        parsed = read
+      end
       json = record_json(h)
       File.open(@file, "ab") do |io|
         io.write(block(T_RECORD, json, key: write_key))
@@ -331,6 +344,7 @@ module Vimamsa
       if rec && parsed.equal?(@cache)
         @cache[:records] << rec
         st = File.stat(@file)
+        @cache[:end] = st.size
         @cache_key = [st.size, st.mtime.to_r, st.ino]
       else
         @cache = nil

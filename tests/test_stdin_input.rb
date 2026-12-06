@@ -53,6 +53,20 @@ class TestStdinInput < VmaTest
     }
   end
 
+  # `vimamsa < notes.txt` reads the file; with a file argument stdin is left
+  # alone (a `while read f; do vimamsa "$f"; done < list` loop keeps its list)
+  def test_capture_redirected_file
+    Dir.mktmpdir { |d|
+      src = File.join(d, "list.txt")
+      File.write(src, "a\nb\n")
+      File.open(src) { |io| assert_eq nil, StdinInput.capture(d, io: io, out: NotTty.new, file_arg: true) }
+      File.open(src) { |io|
+        path = StdinInput.capture(d, io: io, out: NotTty.new)
+        assert_eq "a\nb\n", path && File.binread(path)
+      }
+    }
+  end
+
   def test_split_request
     files, rest = StdinInput.split_request("#{StdinInput.request_text("/d/s1")}/a/b.txt\n")
     assert_eq ["/d/s1"], files

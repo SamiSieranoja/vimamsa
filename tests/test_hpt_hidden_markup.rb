@@ -47,6 +47,22 @@ class TestHptHiddenMarkup < VmaTest
     assert seen.none? { |p| b.hpt_hidden_at?(p) }, seen.inspect
   end
 
+  # A mark at the very start of the buffer: the cursor steps off it, and x
+  # there deletes the first visible char, never the mark
+  def test_mark_at_the_start_of_the_buffer
+    b = setup_text("◼ Title\ntext\n")
+    b.set_pos(3)
+    keys("g g")
+    assert !b.hpt_hidden_at?(b.pos), "cursor at #{b.pos}"
+    b.set_pos(0)
+    keys("x")
+    assert_buf "◼ itle\ntext\n"
+    b = setup_text("❙Doc❙\ntext\n")
+    b.set_pos(0)
+    keys("x")
+    assert_buf "❙oc❙\ntext\n"
+  end
+
   def test_j_k_keep_the_visible_column
     b = setup_text("⦁abc⦁ def\nabcdefgh\n")
     b.set_pos(b.to_s.index("d"))

@@ -1979,13 +1979,20 @@ class Buffer < String
       "title" => "<b>#{CGI.escapeHTML(File.basename(@fname))}</b> was changed outside the editor since it was opened or last saved. Overwrite it?",
       "inputs" => {
         "overwrite_btn" => { :label => "Overwrite", :type => :button },
-        "reload_btn" => { :label => "Reload (your changes stay in undo)", :type => :button },
+        "reload_btn" => { :label => reload_button_label, :type => :button },
         "diff_btn" => { :label => "Review diff", :type => :button, :default_focus => true },
       },
       :callback => proc { |x| overwrite_changed_callback(x) },
     }
     params["inputs"].delete("diff_btn") unless history_diff_allowed?
     PopupFormGenerator.new(params).run
+  end
+
+  # With closed folds a reload replaces the text wholesale (revert_by_replace),
+  # which clears the undo history: the button says so
+  def reload_button_label
+    _fold_state
+    @folds.empty? ? "Reload (your changes stay in undo)" : "Reload (clears undo: folds are closed)"
   end
 
   def overwrite_changed_callback(x)

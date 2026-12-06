@@ -140,7 +140,7 @@ end
 # there is one (stdin_input.rb). Not for test runs or an editor started by --wait.
 require File.join(scriptdir, "lib/vimamsa/stdin_input")
 if !$vma_cli_help && !$vma_wait_marker && !ARGV.include?("--test")
-  $vma_stdin_file = Vimamsa::StdinInput.capture(data_dir)
+  $vma_stdin_file = Vimamsa::StdinInput.capture(data_dir, file_arg: ARGV.any? { |a| !a.start_with?("-") })
   if $vma_stdin_file && File.exist?(listen_dir) &&
      vma_forward_to_running(listen_dir, Vimamsa::StdinInput.request_text($vma_stdin_file))
     # The running editor took it; a file argument goes there too (below)

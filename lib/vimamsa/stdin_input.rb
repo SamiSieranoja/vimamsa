@@ -25,10 +25,14 @@ module StdinInput
   # may leave it a pipe that never gets data, and waiting for that would hang
   # the editor. So the wait for the first data is unlimited only when stdout
   # is a terminal (`... | vimamsa` typed in a shell), otherwise short.
-  def capture(data_dir, io: $stdin, out: $stdout, first_data_timeout: 2.0)
+  #
+  # A redirected file (`vimamsa < notes.txt`) is read too, but not when a file
+  # argument is given: then stdin is most likely just inherited (`while read
+  # f; do vimamsa "$f"; done < list`), and reading it would use it up.
+  def capture(data_dir, io: $stdin, out: $stdout, first_data_timeout: 2.0, file_arg: false)
     return nil if io.tty?
     st = (io.stat rescue nil)
-    return nil unless st && (st.pipe? || st.file?)
+    return nil unless st && (st.pipe? || (st.file? && !file_arg))
     if st.pipe? && !out.tty?
       return nil unless IO.select([io], nil, nil, first_data_timeout)
     end

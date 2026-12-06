@@ -235,7 +235,19 @@ class Buffer < String
     if len == 1 && hpt_hidden_at?(a) && hpt_button_at(self, a).nil?
       p = a
       p -= 1 while p > 0 && hpt_hidden_at?(p)
-      return cs if hpt_hidden_at?(p) || self[p] == "\n" && p < a - 1
+      if hpt_hidden_at?(p)
+        # nothing visible before it (a mark at the start of the buffer): the
+        # visible char after it, as x on it would, or nothing
+        p = a
+        p += 1 while p < size && hpt_hidden_at?(p)
+        if p >= size || self[p] == "\n"
+          out = ChangeSet.new
+          out.version = cs.version
+          return out
+        end
+      elsif self[p] == "\n" && p < a - 1
+        return cs
+      end
       a, b = p, p + 1
     end
     first_l = get_line_and_col_pos(a)[0]
@@ -434,10 +446,12 @@ def hpt_skip_hidden_marks(b)
   pos = b.pos
   if hidden.call(pos)
     dir = pos < last ? -1 : 1
+    # can step on: forward up to the last char, back down to 0
+    room = ->(q, d) { d > 0 ? q < b.size - 1 : q > 0 }
     p = pos
-    p += dir while p > 0 && p < b.size - 1 && hidden.call(p)
+    p += dir while room.(p, dir) && hidden.call(p)
     # at the start or end of the buffer: the other way
-    p -= dir while p > 0 && p < b.size - 1 && hidden.call(p)
+    p -= dir while room.(p, -dir) && hidden.call(p)
     b.set_pos(p) if p != b.pos
   end
   $hpt_mark_last_pos[b.id] = b.pos

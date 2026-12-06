@@ -95,6 +95,25 @@ class TestHistoryLog < VmaTest
     end
   end
 
+  # Records added after a crash in the middle of an append are read: the
+  # broken block is cut off first, not left in front of them
+  def test_append_after_a_cut_block
+    with_log do |log, d|
+      log.save("abc\n")
+      log.append_edit(ChangeSet.insert(0, "1"))
+      log.append_edit(ChangeSet.insert(0, "2"))
+      File.binwrite(log.file, File.binread(log.file)[0...-3])
+      log.append_edit(ChangeSet.insert(0, "3"))
+      fresh = HistoryLog.new(log.file, path: File.join(d, "note.txt"))
+      assert_eq "31abc\n", fresh.restore[:text]
+      # not a history file at all: starts over
+      File.binwrite(log.file, "garbage")
+      log.append_edit(ChangeSet.insert(0, "x"))
+      fresh = HistoryLog.new(log.file, path: File.join(d, "note.txt"))
+      assert_eq 1, fresh.records.size
+    end
+  end
+
   def test_no_usable_base
     with_log do |log, _d|
       assert_eq nil, log.restore
