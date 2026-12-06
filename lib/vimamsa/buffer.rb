@@ -516,7 +516,7 @@ class Buffer < String
     cur_pair = reload_pos_pair(cs, @pos)
     new_undo_group
     @reloading = true
-    add_change(cs)
+    hpt_raw_changes { add_change(cs) } # not the user's deletes: no hidden-markup adjusting
     @reloading = false
     new_undo_group
     top = reload_pick(*top_pair) if top
@@ -1574,7 +1574,7 @@ class Buffer < String
         cs.insert(x.insert.clone) if x.insert?
       end
     end
-    add_change(cs, true)
+    hpt_raw_changes { add_change(cs, true) }
   end
 
   def selection_active?

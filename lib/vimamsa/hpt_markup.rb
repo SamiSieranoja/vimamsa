@@ -285,25 +285,34 @@ class Buffer < String
     out
   end
 
-  # After a delete in hidden mode: a mark pair with nothing left between
-  # (⦁⦁, ╱╱, ⟦⟧, ❙❙) goes too
+  # After a delete in hidden mode: a mark pair the delete left with nothing
+  # between (⦁⦁, ╱╱, ⟦⟧, ❙❙ at a line start) goes too. Only at the delete:
+  # an empty pair elsewhere on the line stays.
   def hpt_remove_empty_pairs(cs)
     pos = nil
     cs.each_edit { |p, _r, _i| pos ||= p }
-    return if pos.nil?
-    l = get_line_and_col_pos([pos, size - 1].min)[0]
-    s, e = hpt_line_range(l)
-    line = self[s...e]
-    m = line.match(/⦁⦁|╱╱|⟦⟧|\A❙❙/)
-    return if m.nil?
+    return if pos.nil? || pos < 1
+    a = pos - 1
+    pair = self[a, 2]
+    return unless pair.match?(/\A(⦁⦁|╱╱|⟦⟧)\z/) || (pair == "❙❙" && (a == 0 || self[a - 1] == "\n"))
     @hpt_adjusting = true
-    add_change(ChangeSet.delete(s + m.begin(0), m[0]))
+    add_change(ChangeSet.delete(a, pair))
   ensure
     @hpt_adjusting = false
   end
 
   def hpt_adjusting?
     @hpt_adjusting
+  end
+
+  # Apply changes as they are, without the hidden-markup adjustments (a
+  # reload from disk, a recovery, auto-format: not the user's edits)
+  def hpt_raw_changes
+    old = @hpt_adjusting
+    @hpt_adjusting = true
+    yield
+  ensure
+    @hpt_adjusting = old
   end
 
   # Hide the marks and draw the buttons of the lines from..to (offsets)

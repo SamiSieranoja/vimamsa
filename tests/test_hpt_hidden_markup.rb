@@ -87,6 +87,24 @@ class TestHptHiddenMarkup < VmaTest
     assert_buf " c\n"
   end
 
+  def test_x_leaves_an_empty_pair_elsewhere_on_the_line
+    b = setup_text("Use ⟦⟧ for ⦁links⦁: foo bar\n")
+    b.set_pos(b.to_s.index("bar"))
+    keys("x")
+    assert_buf "Use ⟦⟧ for ⦁links⦁: foo ar\n"
+  end
+
+  # A reload from disk is not the user's delete: no hidden-markup adjusting
+  def test_reload_applies_the_file_as_it_is
+    b = setup_text("Intro\n◼◼ Sub\ntext ⦁b⦁ more\n")
+    b.revert_by_diff("Intro\n◼ Sub\ntext ⦁b⦁ more\n")
+    assert_buf "Intro\n◼ Sub\ntext ⦁b⦁ more\n"
+    b.revert_by_diff("Intro\n◼ Sub\ntext ⦁⦁ more\n")
+    assert_buf "Intro\n◼ Sub\ntext ⦁⦁ more\n"
+    b.update_content("Intro\n◼ Sub\ntext  more\n")
+    assert_buf "Intro\n◼ Sub\ntext  more\n"
+  end
+
   def test_a_range_with_both_marks_deletes_them
     b = setup_text("x ⦁bo⦁ y\n")
     b.set_pos(b.to_s.index("⦁") - 1)
