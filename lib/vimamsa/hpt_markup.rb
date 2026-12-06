@@ -720,7 +720,7 @@ def hpt_markup_init
         GLib::Idle.add {
           if b.lang == "hyperplaintext" && b.hpt_hidden.nil?
             b.hpt_hidden = true
-            hpt_update_status(b) if b == vma.buf
+            hpt_update_status(b) if b.equal?(vma.buf) # (Buffer < String: == compares text)
           end
           false
         }
