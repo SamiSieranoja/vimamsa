@@ -332,7 +332,7 @@ class TestHptHiddenMarkup < VmaTest
       assert_eq true, JSON.parse(File.read(hpt_modes_path))[File.realpath(path)]
       vma.buffers.close_buffer(b.id)
       b = open_new_file(path)
-      drain_idle
+      poll_until(timeout: 5, interval: 0.05) { b.hpt_hidden } # set from an idle callback
       assert_eq true, b.hpt_hidden, "opens with the markup hidden again"
       keys(", /")
       assert_eq false, b.hpt_hidden

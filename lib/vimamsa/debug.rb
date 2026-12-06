@@ -85,8 +85,4 @@ def savedebug(message, e)
   puts save_fn_json
 end
 
-
-def start_ripl
-  Ripl.start :binding => binding
-end
 end # module Vimamsa

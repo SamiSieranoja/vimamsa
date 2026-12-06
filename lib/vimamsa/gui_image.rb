@@ -29,8 +29,6 @@ class ResizableImage < Gtk::DrawingArea
       nwidth = imglimit
       nwidth = pb.width if pb.width < imglimit
       nheight = (pb.height * (nwidth.to_f / pb.width)).to_i
-      # Ripl.start :binding => binding
-
       pb = pb.scale_simple(nwidth, nheight, GdkPixbuf::InterpType::HYPER)
     else
       pb = @oldimg

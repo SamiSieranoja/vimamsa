@@ -640,24 +640,6 @@ class VMAgui
     @window.titlebar = header
   end
 
-  def debug_idle_func
-    return false if @shutdown == true
-    if Time.now - @last_debug_idle > 1
-      @last_debug_idle = Time.now
-      # puts "DEBUG IDLE #{Time.now}"
-      # @view.check_controllers
-    end
-
-    ctrl_fn = File.expand_path(get_data_path("ripl_ctrl"))
-    # Allows to debug in case keyboard handling is lost
-    if File.exist?(ctrl_fn)
-      File.delete(ctrl_fn)
-      start_ripl
-    end
-
-    return true
-  end
-
   # Remove widget event controllers added by gtk, and add our own.
   def reset_controllers
     clist = @window.observe_controllers
@@ -738,7 +720,6 @@ class VMAgui
   end
 
   def init_window
-    @last_debug_idle = Time.now
     # Stable application id so desktop environments can match the running window
     # to its launcher entry / icon (see desktop_install.rb). :non_unique avoids
     # GTK's D-Bus single-instance enforcement (single-instance forwarding is
@@ -766,11 +747,6 @@ class VMAgui
 
       @vbox = Gtk::Grid.new()
       @window.set_child(@vbox)
-
-      # Periodic timeouts, not idles that always return true: an idle that is
-      # always ready keeps GLib from ever dispatching lower-priority sources,
-      # e.g. GtkSourceView's matching-bracket highlight never ran.
-      GLib::Timeout.add(200) { debug_idle_func }
 
       reset_controllers
 

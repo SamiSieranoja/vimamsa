@@ -42,7 +42,6 @@ class TestBundling < VmaTest
       File.write("#{dir}/lib/vimamsa.rb", "puts 'DECOY'; exit 3\n")
       code = src[/\A.*?\$LOAD_PATH\.unshift\(File\.join\(scriptdir, "ext"\)\)\n/m]
       assert code, "load path lines not found in exe/vimamsa"
-      code = code.sub(/^require "ripl\/multi_line"\n/, "")
       script = "#{dir}/probe.rb"
       File.write(script, code.sub("selfpath = __FILE__", "selfpath = #{exe.inspect}") +
                          "puts $LOAD_PATH.first(2)\n")

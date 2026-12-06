@@ -40,11 +40,17 @@ class TestDemoFile < VmaTest
   def test_keys_named_are_bound
     text = File.read(File.join(SRC, "demo.txt"))
     { ", /" => "style.markup.toggle", ", t b" => "style.bold", ", t i" => "style.italic",
-      ", t h" => "style.line.heading", ", t e" => "style.button.edit", "ctrl-s" => "buf.save" }.each do |k, action|
+      ", t e" => "style.button.edit", "ctrl-s" => "buf.save" }.each do |k, action|
       assert text.include?("⦁#{k}⦁"), "demo.txt names #{k}"
       mode = action == "style.bold" || action == "style.italic" ? "V" : "C"
       bound = vma.kbd.bindings.find { |x| x[:mode] == mode && x[:keys].join(" ") == k }
       assert_eq action, bound && bound[:action], "#{mode} #{k}"
+    end
+    # ", t <num>": a heading of that level
+    assert text.include?("⦁, t <num>"), "demo.txt names , t <num>"
+    (1..4).each do |n|
+      bound = vma.kbd.bindings.find { |x| x[:mode] == "C" && x[:keys].join(" ") == ", t #{n}" }
+      assert_eq "style.line.h#{n}", bound && bound[:action], "C , t #{n}"
     end
   end
 end

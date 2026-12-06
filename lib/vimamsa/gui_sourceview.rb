@@ -282,7 +282,6 @@ class VSourceView < GtkSource::View
     # dc.signal_connect "enter" do |gesture, x, y|
     # debug "enter", 2
     # debug [x, y]
-    # # Ripl.start :binding => binding
     # true
     # end
 

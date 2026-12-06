@@ -3,7 +3,6 @@ require "tempfile"
 require "fileutils"
 require "pathname"
 require "openssl"
-require "ripl/multi_line"
 
 module Vimamsa
 $ifuncon = false
@@ -1101,7 +1100,6 @@ class Buffer < String
       else
         range = get_range(:to_word_end)
       end
-      # Ripl.start :binding => binding
 
     elsif range_id == :to_mark
       debug "TO MARK"

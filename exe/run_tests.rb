@@ -47,7 +47,6 @@ if (ARGV & ["-h", "--help"]).any?
   exit 0
 end
 
-require "ripl/multi_line"
 require "tempfile"
 require "pathname"
 
