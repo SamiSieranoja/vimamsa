@@ -554,40 +554,49 @@ def term_show_run_history
 end
 
 # ── ⟦sh:LABEL|COMMAND|CWD⟧ buttons (hpt_markup.rb draws them) ──────────────
-# A button runs only in a trusted file: the first time, a dialog shows the
-# command (Run once / Always for this file / Cancel). "Always" stores the
-# file's real path with a SHA-256 of all its ⟦sh:…⟧ links, so a changed or
-# added command asks again. Files under cnf.hpt.trusted_dirs never ask.
+# A button runs without asking only when its command is trusted: the first
+# time, a dialog shows the command (Run once / Always for this command /
+# Cancel). "Always" stores, under the file's real path, a SHA-256 of that one
+# command (kind, command and cwd), so the file's other commands, and a changed
+# one, still ask. Files under cnf.hpt.trusted_dirs never ask.
 
 def term_trust_file_path
   get_data_path("trusted_commands.json")
 end
 
 def term_trust_store
-  JSON.parse(File.read(term_trust_file_path))
+  h = JSON.parse(File.read(term_trust_file_path))
+  h.is_a?(Hash) ? h : {}
 rescue StandardError
   {}
 end
 
-# SHA-256 of the ⟦sh:…⟧ / ⟦sh!:…⟧ links of b, in order
-def term_commands_hash(b)
-  links = b.to_s.scan(/⟦sh!?:[^⟧\n]*⟧/)
-  Digest::SHA256.hexdigest(links.join("\n"))
+# SHA-256 of one button's command (hpt_parse_sh's info, kind sh / sh!)
+def term_command_hash(kind, info)
+  Digest::SHA256.hexdigest([kind, info[:command], info[:cwd].to_s].join("\0"))
 end
 
-def term_trusted?(b)
-  return false if b.fname.nil?
-  real = (File.realpath(b.fname) rescue File.expand_path(b.fname))
+def term_file_key(b)
+  return nil if b.fname.nil?
+  File.realpath(b.fname) rescue File.expand_path(b.fname)
+end
+
+def term_trusted?(b, kind, info)
+  real = term_file_key(b)
+  return false if real.nil?
   dirs = Array(cnf.hpt.trusted_dirs!).map { |d| (File.realpath(File.expand_path(d)) rescue File.expand_path(d)) }
   return true if dirs.any? { |d| real == d || real.start_with?(d.chomp("/") + "/") }
-  term_trust_store[real] == term_commands_hash(b)
+  # (an entry from before 0.1.30 is a hash of all the file's commands: a String, so it asks again)
+  Array(term_trust_store[real]).include?(term_command_hash(kind, info))
 end
 
-def term_trust(b)
-  return if b.fname.nil?
-  real = (File.realpath(b.fname) rescue File.expand_path(b.fname))
+def term_trust(b, kind, info)
+  real = term_file_key(b)
+  return if real.nil?
   store = term_trust_store
-  store[real] = term_commands_hash(b)
+  list = store[real].is_a?(Array) ? store[real] : []
+  h = term_command_hash(kind, info)
+  store[real] = list | [h]
   File.write(term_trust_file_path, JSON.pretty_generate(store))
 end
 
@@ -596,13 +605,13 @@ def term_button_run(kind, info, b)
   dir = b.fname ? File.dirname(b.fname) : Dir.pwd
   cwd = info[:cwd] ? File.expand_path(info[:cwd], dir) : dir
   run = proc { term_run(info[:command], cwd: cwd, launched_from: b.fname, output_only: kind == "sh!") }
-  return run.call if term_trusted?(b)
+  return run.call if term_trusted?(b, kind, info)
   shown = cwd.sub(/\A#{Regexp.escape(Dir.home)}/, "~")
   params = { "title" => "Run this command?\n\n<tt>$ #{CGI.escapeHTML(info[:command])}</tt>\nin #{CGI.escapeHTML(shown)}",
              "inputs" => { "once" => { label: "Run once", type: :button, default_focus: true } } }
-  params["inputs"]["always"] = { label: "Always for this file", type: :button } if b.fname
+  params["inputs"]["always"] = { label: "Always for this command", type: :button } if b.fname
   params[:callback] = proc do |ret|
-    term_trust(b) if ret["always"] == "submit"
+    term_trust(b, kind, info) if ret["always"] == "submit"
     run.call
   end
   $term_trust_last_params = params # tests

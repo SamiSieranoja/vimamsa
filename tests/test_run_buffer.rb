@@ -287,23 +287,29 @@ class TestRunBuffer < VmaTest
       assert wait_until { !job.running? }
       drain_idle
       assert job.buf.to_s.include?(File.realpath(File.join(dir, "sub"))), job.buf.to_s
-      # trusted now: runs without asking
+      # trusted now: the same button runs without asking
+      vma.buffers.set_current_buffer(b.id)
+      drain_idle
+      b.set_pos(0)
+      keys("enter")
+      assert !PopupFormGenerator.popup_active?, "doesn't ask again"
+      # the file's other command wasn't shown, so it still asks
       vma.buffers.set_current_buffer(b.id)
       drain_idle
       b.set_pos(b.to_s.index("⟦sh!"))
       keys("enter")
-      assert !PopupFormGenerator.popup_active?, "doesn't ask again"
+      assert PopupFormGenerator.popup_active?, "another command in the file asks"
+      assert $term_trust_last_params["title"].include?("$ echo out-only"), $term_trust_last_params["title"]
+      PopupFormGenerator.reset_popup_queue
+      $term_trust_last_params[:callback].call({ "once" => "submit" })
       out = Vimamsa::RunJob.find([f, "echo out-only", dir, true])
       assert out && out.output_only
       assert wait_until { !out.running? }
-      # a changed command asks again
-      vma.buffers.set_current_buffer(b.id)
-      drain_idle
-      b.set_pos(b.size - 1)
-      keys("i")
-      "⟦sh:X|echo x⟧".each_char { |c| keys(c) }
-      keys("esc")
-      assert_eq false, term_trusted?(b)
+      assert_eq false, term_trusted?(b, "sh!", hpt_parse_sh("Out|echo out-only")), "Run once doesn't trust"
+      # a changed command (or cwd) asks again
+      assert_eq true, term_trusted?(b, "sh", hpt_parse_sh("Where|pwd|./sub"))
+      assert_eq false, term_trusted?(b, "sh", hpt_parse_sh("Where|pwd|./other"))
+      assert_eq false, term_trusted?(b, "sh", hpt_parse_sh("Where|pwd; rm x|./sub"))
     end
   ensure
     PopupFormGenerator.reset_popup_queue

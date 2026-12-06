@@ -422,12 +422,13 @@ long time, which is a good sign.
 Any `.txt` file can contain buttons, including downloaded ones, so a click must
 not run a stranger's command:
 
-- The first time a button in a file is activated, a dialog shows the command and
-  the directory: **Run once / Always for this file / Cancel**.
+- The first time a button's command is run, a dialog shows the command and
+  the directory: **Run once / Always for this command / Cancel**.
 - "Always" saves a trust entry in `~/.local/share/vimamsa/trusted_commands.json`:
-  the file's real path and a SHA-256 of all its `⟦sh:…⟧`/`⟦sh!:…⟧` commands
-  (with their cwd). If a command is added or changed, the hash changes and it
-  asks again.
+  under the file's real path, a SHA-256 of that one command (kind, command and
+  cwd). The file's other commands, and a changed one, still ask: trusting the
+  whole file would also trust commands the dialog never showed (first built
+  that way; changed for 0.1.30).
 - `cnf.hpt.trusted_dirs` (default `[]`): files under these directories never ask
   (e.g. `~/notes`).
 - Buttons in files that aren't trusted look the same; the check is on click.
