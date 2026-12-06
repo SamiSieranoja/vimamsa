@@ -52,6 +52,19 @@ startup time, AppImage, gem install on a blank VM). The large new modules
 - **Gem size:** `img/demo.gif` is 4 of the gem's 5 MB; leave `img/` out of
   `spec.files`.
 - **No `--version`** option (`vimamsa --version` starts the editor).
+- **Reload with closed folds clears undo:** the save-conflict dialog's Reload goes
+  through `revert_by_replace` when folds are closed (`buffer.rb`, `revert`); the
+  button now says so. To keep undo: open the folds quietly and reload by diff,
+  which needs the session's steps (in folded positions) mapped too.
+- **With closed folds every keystroke diffs the whole file** to log the change
+  (`history_before_change` / `history_after_change` use `content_for_disk`):
+  map the change through the fold placeholders instead.
+- **Saving through a broken symlink replaces the link** with a regular file, and
+  every save drops xattrs/ACLs (`write_file_safely` renames a temp file over the
+  path; it follows a link only when `File.exist?`).
+- **Data-dir history is left behind on a move through a symlinked folder:** the
+  history name hashes `File.realpath`, but `history_file_renamed` runs after the
+  move and falls back to `File.expand_path` (`buffer_history.rb`).
 
 ### Command buttons / hidden markup: follow-ups
 
@@ -585,7 +598,14 @@ clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 ## DONE
 
-Format: `- **0.1.30 release fixes** (2026-12-06, `64714c0`..`718033d`): README installs from
+Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
+
+- **0.1.30 review fixes** (2026-12-06, `4c61008`): a history append after a crash
+  cuts off the broken block first (later records were never read); `x` on a hidden
+  mark at the buffer start deletes the first visible char, not the mark; a
+  redirected stdin file is read only without a file argument; Reload says it
+  clears undo when folds are closed.
+- **0.1.30 release fixes** (2026-12-06, `64714c0`..`718033d`): README installs from
   source without `--local`; "Always" on a `⟦sh:…⟧` button trusts that one command,
   not the whole file; reloads, recovery and auto-format skip the hidden-markup
   delete adjustments (a reload could change the text), and an empty mark pair is
@@ -594,8 +614,6 @@ Format: `- **0.1.30 release fixes** (2026-12-06, `64714c0`..`718033d`): README i
   `VMA_CLONE_DEPTH`.
 - **`shift!` picker labels are letters** (2026-12-06, `ea8f6b4`): home row first, as
   easy jump.
-- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
-
 - **Hidden markup remembered per file, terminal copy/paste** (2026-12-06, `bd203ae`..`e69007b`):
   each file reopens in its last `, /` mode (`hpt_hidden.json`); the toggle moved from
   `, t m` to `, /`; run buffers copy/paste (`y` / `p`, `ctrl-shift-c/v`, right-click)
