@@ -373,6 +373,27 @@ class TestFileManager < VmaTest
     end
   end
 
+  def test_delete_takes_the_history
+    saved = [cnf.history.enabled!, cnf.history.location!]
+    cnf.history.enabled = true
+    cnf.history.location = "beside"
+    with_fexp_dir do |dir, fm|
+      path = File.join(dir, "n.txt")
+      File.write(path, "abc\n")
+      b = Buffer.new(read_file_with_format(path)[0], path)
+      b.add_change(ChangeSet.insert(0, "x"))
+      b.save
+      hist = File.join(dir, ".vimamsa", "n.txt.hist")
+      assert File.exist?(hist)
+      fm.dir_to_buf(dir)
+      fm.instance_variable_set(:@files_to_delete, [path])
+      fm.delete_file_confirmed
+      assert !File.exist?(hist), "a new n.txt starts without the old history"
+    end
+  ensure
+    cnf.history.enabled, cnf.history.location = saved if saved
+  end
+
   private
 
   def with_fexp_dir

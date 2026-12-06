@@ -894,6 +894,7 @@ module GraphicalFileManager
       destination = File.join(File.dirname(entry.path), name)
       return message("Graphical file manager: #{destination} already exists") if path_exists?(destination)
       File.rename(entry.path, destination)
+      history_path_moved(entry.path, destination) # the edit history goes along
       refresh(select: destination)
     rescue SystemCallError => e
       message("Rename failed: #{e.message}")
@@ -906,7 +907,11 @@ module GraphicalFileManager
     end
 
     def delete_entries(targets)
-      targets.each { |e| FileUtils.remove_entry_secure(e.path, false) }
+      targets.each do |e|
+        was_dir = File.directory?(e.path) && !File.symlink?(e.path)
+        FileUtils.remove_entry_secure(e.path, false)
+        history_path_deleted(e.path, was_dir) # so a new file of that name starts fresh
+      end
     rescue SystemCallError => e
       message("Delete failed: #{e.message}")
     ensure
@@ -927,7 +932,12 @@ module GraphicalFileManager
         # Moving into the directory it already is in changes nothing.
         next if cut && File.dirname(path) == @directory
         destination = unique_destination(path)
-        cut ? FileUtils.mv(path, destination) : FileUtils.copy_entry(path, destination)
+        if cut
+          FileUtils.mv(path, destination)
+          history_path_moved(path, destination)
+        else
+          FileUtils.copy_entry(path, destination)
+        end
         pasted << destination
       end
       set_file_clipboard if cut

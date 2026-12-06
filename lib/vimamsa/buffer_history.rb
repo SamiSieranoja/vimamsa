@@ -479,7 +479,7 @@ def history_opted_out?(path)
   File.exist?(File.join(File.dirname(File.expand_path(path)), ".vimamsa", "nohistory"))
 end
 
-# path was renamed or moved to new_path: its history goes along (file
+# path was renamed or moved to new_path: its history goes along (the file
 # managers call this after moving a file)
 def history_file_renamed(path, new_path)
   history_files_of(path).each do |f|
@@ -498,6 +498,45 @@ def history_file_deleted(path)
   history_files_of(path).each { |f| File.delete(f) if File.exist?(f) }
   dir = File.join(File.dirname(File.expand_path(path)), ".vimamsa")
   Dir.rmdir(dir) if File.directory?(dir) && Dir.empty?(dir)
+rescue SystemCallError => ex
+  message("Could not delete the edit history of #{File.basename(path)}: #{ex.message}")
+end
+
+# The data dir's histories of files under dir: [history file, its file's path]
+def history_data_dir_entries_under(dir)
+  pre = File.expand_path(dir).chomp("/") + "/"
+  Dir.glob(File.join(vma_data_dir, "history", "*.hist")).filter_map do |f|
+    path = (HistoryLog.new(f).header["path"] rescue nil)
+    [f, path] if path&.start_with?(pre)
+  end
+end
+
+# A file manager moved or renamed path (a file or a folder) to new_path: the
+# histories go along. Those beside the files of a folder (its `.vimamsa/`)
+# moved with it; the data dir's are moved here.
+def history_path_moved(path, new_path)
+  if File.directory?(new_path) && !File.symlink?(new_path)
+    old_pre = File.expand_path(path).chomp("/") + "/"
+    history_data_dir_entries_under(path).each do |f, p|
+      np = File.join(File.expand_path(new_path), p[old_pre.size..])
+      HistoryLog.new(f).retarget(HistoryLog.path_for(np, location: :data_dir, data_dir: vma_data_dir), np)
+    end
+    vma.buffers.list.each { |b| b.history_detach_path if b.is_a?(Buffer) }
+  else
+    history_file_renamed(path, new_path)
+  end
+rescue SystemCallError => ex
+  message("Could not move the edit history of #{File.basename(path)}: #{ex.message}")
+end
+
+# A file manager deleted path (a file or a folder): its histories go too.
+# was_dir: whether path was a folder (it no longer exists to check).
+def history_path_deleted(path, was_dir)
+  if was_dir
+    history_data_dir_entries_under(path).each { |f, _p| File.delete(f) if File.exist?(f) }
+  else
+    history_file_deleted(path)
+  end
 rescue SystemCallError => ex
   message("Could not delete the edit history of #{File.basename(path)}: #{ex.message}")
 end

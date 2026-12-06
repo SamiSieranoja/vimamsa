@@ -572,6 +572,32 @@ class TestGraphicalFileManager < VmaTest
     end
   end
 
+  # Rename and delete take the file's edit history along (buffer_history.rb)
+  def test_rename_and_delete_take_the_history
+    load_module
+    saved = [cnf.history.enabled!, cnf.history.location!]
+    cnf.history.enabled = true
+    cnf.history.location = "beside"
+    Dir.mktmpdir("vimamsa-gfile-") do |dir|
+      dir = File.realpath(dir)
+      path = File.join(dir, "n.txt")
+      File.write(path, "abc\n")
+      b = Buffer.new(read_file_with_format(path)[0], path)
+      b.add_change(ChangeSet.insert(0, "x"))
+      b.save
+      hist = ->(name) { File.join(dir, ".vimamsa", "#{name}.hist") }
+      assert File.exist?(hist.("n.txt"))
+      browser = Vimamsa::GraphicalFileManager::Browser.new(dir)
+      browser.send(:rename_entry, browser.entries.find { |e| e.name == "n.txt" }, "m.txt")
+      assert !File.exist?(hist.("n.txt"))
+      assert File.exist?(hist.("m.txt")), "moved with the file"
+      browser.send(:delete_entries, [browser.entries.find { |e| e.name == "m.txt" }])
+      assert !File.exist?(hist.("m.txt")), "deleted with the file"
+    end
+  ensure
+    cnf.history.enabled, cnf.history.location = saved if saved
+  end
+
   def test_hidden_toggle_key_keeps_cursor
     load_module
     Dir.mktmpdir("vimamsa-gfile-") do |dir|

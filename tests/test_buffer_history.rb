@@ -580,6 +580,32 @@ class TestBufferHistory < VmaTest
     teardown_history
   end
 
+  # A folder moved by a file manager: the data dir's histories of its files
+  # follow (those beside the files moved with the folder)
+  def test_folder_move_in_the_data_dir
+    setup_history
+    cnf.history.location = "data_dir"
+    Dir.mkdir(File.join(@dir, "sub"))
+    path = file("abc\n", "sub/n.txt")
+    b = open_buf(path)
+    b.add_change(ChangeSet.insert(0, "x"))
+    b.save
+    old_h = history_file_for(path)
+    assert File.exist?(old_h)
+    File.rename(File.join(@dir, "sub"), File.join(@dir, "sub2"))
+    history_path_moved(File.join(@dir, "sub"), File.join(@dir, "sub2"))
+    new_path = File.join(@dir, "sub2", "n.txt")
+    assert !File.exist?(old_h)
+    assert_eq File.realpath(new_path), HistoryLog.new(history_file_for(new_path)).header["path"]
+    # deleting the folder deletes them
+    FileUtils.rm_rf(File.join(@dir, "sub2"))
+    history_path_deleted(File.join(@dir, "sub2"), true)
+    assert !File.exist?(history_file_for(new_path))
+  ensure
+    FileUtils.rm_f(history_file_for(File.join(@dir, "sub2", "n.txt"))) if @dir
+    teardown_history
+  end
+
   def test_cleanup_of_orphans
     setup_history
     keep = file("keep\n", "keep.txt")

@@ -113,7 +113,9 @@ class FileManager
       message "MOVE FILES #{@cut_files.join(",")} TO #{@ld} "
       # Thread.new {
       for fn in @cut_files
+        dest = File.directory?(@ld) ? File.join(@ld, File.basename(fn)) : @ld
         FileUtils.move(fn, @ld)
+        history_path_moved(fn, dest) # the edit history goes along
         debug "FileUtils.move(#{fn}, #{@ld})"
       end
     elsif !@copied_files.empty?
@@ -168,7 +170,9 @@ class FileManager
     for fn in @files_to_delete.to_a
       message "Deleting file #{fn}"
       begin
+        was_dir = File.directory?(fn) && !File.symlink?(fn)
         FileUtils.remove_entry_secure(fn, force = false)
+        history_path_deleted(fn, was_dir) # so a new file of that name starts fresh
         deleted << fn
       rescue StandardError => e
         message "Could not delete #{fn}: #{e.message}"
