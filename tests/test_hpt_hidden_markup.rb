@@ -284,6 +284,38 @@ class TestHptHiddenMarkup < VmaTest
     assert_eq false, b.hpt_hidden
   end
 
+  # C , / is remembered per file (hpt_hidden.json): the file opens in that mode
+  def test_mode_is_remembered_per_file
+    Dir.mktmpdir do |dir|
+      path = "#{dir}/notes.txt"
+      File.write(path, "a ⦁b⦁\n")
+      b = open_new_file(path)
+      drain_idle
+      assert_eq "hyperplaintext", b.lang
+      assert !b.hpt_hidden, "not toggled yet: cnf.hpt.hide_markup (off)"
+      keys(", /")
+      assert_eq true, b.hpt_hidden
+      assert_eq true, JSON.parse(File.read(hpt_modes_path))[File.realpath(path)]
+      vma.buffers.close_buffer(b.id)
+      b = open_new_file(path)
+      drain_idle
+      assert_eq true, b.hpt_hidden, "opens with the markup hidden again"
+      keys(", /")
+      assert_eq false, b.hpt_hidden
+      vma.buffers.close_buffer(b.id)
+      old = cnf.hpt.hide_markup!
+      cnf.hpt.hide_markup = true
+      begin
+        b = open_new_file(path)
+        drain_idle
+        assert !b.hpt_hidden, "shown as remembered, over cnf.hpt.hide_markup"
+        vma.buffers.close_buffer(b.id)
+      ensure
+        cnf.hpt.hide_markup = old
+      end
+    end
+  end
+
   def test_status_badge_follows_the_buffer
     setup_text("a ⦁b⦁\n")
     hpt_update_status(vma.buf)

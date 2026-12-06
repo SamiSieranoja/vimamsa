@@ -253,7 +253,8 @@ Syntax:
 
 `, /` hides the markup of a hyperplaintext (.txt) buffer: `⦁bold⦁` shows as
 bold, headings without `◼`, and the text stays editable (the file keeps the marks;
-`cnf.hpt.hide_markup = true` hides them in new buffers). `shift!` in Insert mode
+`cnf.hpt.hide_markup = true` hides them in new buffers; each file reopens in its
+last mode). `shift!` in Insert mode
 opens a picker for the markup characters (`cnf.hpt.insert_chars`).
 
 With the Terminal module on (Settings ▸ Modules), `⟦sh:LABEL|COMMAND|cwd=DIR⟧` is

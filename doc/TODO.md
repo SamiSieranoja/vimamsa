@@ -17,9 +17,8 @@ into an item here.
 
 Implemented (see DONE, `doc/terminal_buttons_plan.md` "Implementation status"). Left:
 check the run view, the buttons and the command overlay by hand in the GUI; help pages
-onto the hidden-markup button code; remember the hidden-markup mode per file in the
-session; a run history interface (runs of this file / button, diff two runs); colors
-in run output as hyperplaintext markup. Then move the plan to `doc/done/`.
+onto the hidden-markup button code; a run history interface (runs of this file /
+button, diff two runs); colors in run output as hyperplaintext markup. Then move the plan to `doc/done/`.
 
 ### The command line and the calculator entries through the key bindings
 

@@ -245,7 +245,7 @@ A per-buffer toggle, `style.markup.toggle` (menu View ▸ Hide markup, key
   inside.
 
 It's always on for read-only help pages, as now. A status bar badge `HPT` shows
-when it's on. The mode is remembered per file in the session.
+when it's on. The mode is remembered per file (`hpt_hidden.json` in the data dir).
 
 Later: an option to show the markup of **the cursor's line only**, instead of
 switching the whole buffer with `C , /` (see "Later").
@@ -551,9 +551,11 @@ Changed from the plan:
   single and not tied to a buffer).
 - `spawn_async` crashes ruby-gnome's VTE binding; `Vte::Terminal#spawn` (synchronous
   start) is used, which prints a harmless GLib warning.
+- The hidden-markup mode is remembered per file across restarts, not only in the
+  session: the last `C , /` of each file goes to `hpt_hidden.json` (data dir, at
+  most 1000 files), and wins over `cnf.hpt.hide_markup`.
 
 Not done:
 - Help pages still use their own button code (slot char), not the hidden-markup path.
-- The hidden-markup mode isn't remembered per file in the session.
 - Not checked by hand in the GUI yet (only the integration tests): the look of the
   run view, the buttons and the command overlay.

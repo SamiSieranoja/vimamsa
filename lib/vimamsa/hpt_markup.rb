@@ -592,7 +592,49 @@ def hpt_toggle_markup(b = vma.buf)
   hpt_update_status(b)
   hpt_skip_hidden_marks(b)
   b.view&.set_cursor_pos(b.pos)
+  hpt_remember_mode(b)
   message(b.hpt_hidden ? "Markup hidden (C , / shows it)" : "Markup shown")
+end
+
+# The hidden-markup mode of each file, as last toggled (C , /), so the file
+# opens in it again: { real path => true/false } in hpt_hidden.json. A file
+# that was never toggled follows cnf.hpt.hide_markup.
+HPT_MODES_MAX = 1000
+
+def hpt_modes_path
+  get_data_path("hpt_hidden.json")
+end
+
+def hpt_modes
+  $hpt_modes ||= begin
+      h = JSON.parse(File.read(hpt_modes_path))
+      h.is_a?(Hash) ? h : {}
+    rescue StandardError
+      {}
+    end
+end
+
+def hpt_mode_key(b)
+  return nil if b.nil? || b.fname.to_s.empty?
+  File.realpath(b.fname) rescue File.expand_path(b.fname)
+end
+
+# true / false as remembered for b's file, nil: never toggled
+def hpt_remembered_mode(b)
+  k = hpt_mode_key(b)
+  k && hpt_modes[k]
+end
+
+def hpt_remember_mode(b)
+  k = hpt_mode_key(b)
+  return if k.nil?
+  h = hpt_modes
+  h.delete(k) # most recent last, so the oldest go first
+  h[k] = !!b.hpt_hidden
+  h.shift while h.size > HPT_MODES_MAX
+  File.write(hpt_modes_path, JSON.generate(h))
+rescue SystemCallError => e
+  debug "hpt modes not saved: #{e.message}"
 end
 
 # Buttons of b in pos range a..b (easy jump targets)
@@ -657,11 +699,22 @@ def hpt_markup_init
     bindkey "hptchars #{k}", id
   end
   bindkey "hptchars esc || hptchars shift!", "style.char.cancel"
-  # cnf.hpt.hide_markup: new hyperplaintext buffers start with the markup hidden
+  # A hyperplaintext file opens in its remembered mode (hpt_remember_mode),
+  # or with the markup hidden if cnf.hpt.hide_markup
   vma.hook.register(:view_content_set, proc { |v|
     b = v.bufo
-    if b && cnf.hpt.hide_markup? && !b.read_only && b.lang == "hyperplaintext" && b.hpt_hidden.nil?
-      GLib::Idle.add { b.hpt_hidden = true if b.lang == "hyperplaintext"; false }
+    if b && !b.read_only && b.lang == "hyperplaintext" && b.hpt_hidden.nil?
+      on = hpt_remembered_mode(b)
+      on = cnf.hpt.hide_markup? if on.nil?
+      if on
+        GLib::Idle.add {
+          if b.lang == "hyperplaintext" && b.hpt_hidden.nil?
+            b.hpt_hidden = true
+            hpt_update_status(b) if b == vma.buf
+          end
+          false
+        }
+      end
     end
   })
 end
