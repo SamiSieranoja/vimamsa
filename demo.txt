@@ -1,25 +1,44 @@
-❙Demo❙
+❙Vimamsa demo❙
+This file is a copy: change anything in it. Undo with ⦁u⦁.
 
+◼ Start here
+⦁i⦁ starts typing (Insert mode). ⦁ctrl⦁, pressed and released alone, goes back to
+Command mode, where keys move and edit: ⦁h j k l⦁ move, ⦁w b⦁ go by word.
+⦁s⦁ is easy jump: type the label shown on a word to jump there.
+Save with ⦁ctrl-s⦁. Help ▸ Introduction has the rest.
 
-◼ General
-Links: press ⦁enter⦁  while text cursor on
-⟦README.md⟧
+◼ Hidden markup
+This file is hyperplaintext: ⦁bold⦁, ╱italic╱ and the ◼ before headings are plain
+characters in the file.
+Press ⦁, /⦁ in Command mode: the marks disappear, the styles stay, and the text is
+still editable (what you delete keeps the marks around what's left). Press ⦁, /⦁
+again to see them. Each file remembers which way you left it.
 
-Extension .txt can be omitted:
-⟦demo⟧
+To style text: select it with ⦁v⦁, then ⦁, t b⦁ (bold) or ⦁, t i⦁ (italic). ⦁, t h⦁
+makes the line a heading.
+In Insert mode, tap ⦁shift⦁ alone: a picker inserts any of the mark characters.
 
-◼◼ Level 2
-◼◼◼ Level 3
-◼◼◼◼ Level 4
-◼ Help
-⟦help:keybindings⟧
+◼◼ A smaller heading
+◼◼◼ And smaller still
 
-Customizations:
-⟦~/.config/vimamsa/custom.rb⟧
+◼ Links
+Put the cursor on a link and press ⦁enter⦁:
+⟦README.md⟧   a file next to this one
+README.md:109   a file at a line
+https://github.com/SamiSieranoja/vimamsa   a web page
+⟦help:keybindings⟧   all key bindings
+
+◼ Command buttons
+With the Terminal module on (Settings ▸ Modules), this is a button. Press ⦁enter⦁
+on it or click it; the first time, it asks before running:
+⟦sh:List this folder|ls -la⟧
+The command runs in a terminal inside the editor, and its output stays as text.
+⦁, t e⦁ on a button edits it.
 
 ◼ Images
-Images work in .txt-files by drag&drop. (experimental)
+Drag an image file into a .txt file to show it inline (experimental):
 ⟦img:sheep.jpg⟧
- 
- 
- 
+
+◼ Make it yours
+Key bindings and settings are Ruby, in
+⟦~/.config/vimamsa/custom.rb⟧
