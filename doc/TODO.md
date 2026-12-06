@@ -547,6 +547,10 @@ clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Hidden markup remembered per file, terminal copy/paste** (2026-12-06, `bd203ae`..`e69007b`):
+  each file reopens in its last `, /` mode (`hpt_hidden.json`); the toggle moved from
+  `, t m` to `, /`; run buffers copy/paste (`y` / `p`, `ctrl-shift-c/v`, right-click)
+  and take their colors from `cnf.terminal.*`.
 - **Command buttons, terminal run buffers, hidden markup** (2026-12-03, `553de1b`):
   `⟦sh:LABEL|COMMAND⟧` buttons run commands in a VTE terminal inside the editor (terminal
   module), output kept as text and in a run history; `, /` hides hyperplaintext marks
