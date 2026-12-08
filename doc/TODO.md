@@ -596,10 +596,26 @@ it install and run on a fresh Ubuntu?" isn't tested any more. VirtualBox snapsho
 (`clean`, `provisioned`) and a `VM_RESET` mode in `run_tests_vm.rb` fix that, and give
 clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
+### Calculation notebook (modules/notebook): follow-ups
+
+- **Long calculations freeze the editor**: cells are evaluated on the main loop.
+  Run them in a thread (results applied with `GLib::Idle.add`), with a way to stop one.
+- **The real-engine test skips in the containers and the VM**: they have Ruby 3.2
+  (rocktave needs 3.4 for Prism) and no rocktave or numo-narray. `test_rocktave`
+  runs with `ROCKTAVE_DIR` set where both are present.
+- **AppImage / gem**: rocktave isn't bundled; the module finds it only through
+  `require "rcalc"` or `cnf.notebook.rocktave_dir`.
+- Possible: a file type for notebooks (Ruby highlighting, results dimmed), a
+  `def` shows `:f` as in the rcalc command line (hide it?), plots.
+
 ## DONE
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Calculation notebook module** (2026-12-08, `4da7392`): `modules/notebook`, Jupyter-style
+  cells (blocks between blank lines) evaluated with rocktave, results as `#> ` lines;
+  a session per buffer; `, x x` / `, x a` / `, x c` / `, x r`. No core changes.
+- **Visual mode `o`** (2026-12-08, `9752050`): cursor to the other end of the selection.
 - **0.1.30 review fixes** (2026-12-06, `4c61008`): a history append after a crash
   cuts off the broken block first (later records were never read); `x` on a hidden
   mark at the buffer start deletes the first visible char, not the mark; a
