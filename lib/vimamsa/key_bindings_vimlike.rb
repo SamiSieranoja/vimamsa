@@ -259,6 +259,7 @@ add_keys "core cat:case", {
 }
 
 add_keys "core cat:visual", {
+  "V o" => "sel.other_end",
   "V J" => "sel.join",
   "V , J <char>" => "sel.join.char",
   "V , S <char>" => "sel.split.char",

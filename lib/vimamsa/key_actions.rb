@@ -91,6 +91,7 @@ reg_act("search.next", proc { $search.jump_to_next() }, "Find next")
 reg_act("style.bold", proc { buf.style_transform(:bold) }, "Set text weight to bold")
 reg_act("style.link", proc { buf.style_transform(:link) }, "Set text as link")
 reg_act("style.italic", proc { buf.style_transform(:italic) }, "Set text style to italic")
+reg_act("sel.other_end", proc { buf.selection_other_end }, "Cursor to the other end of the selection")
 reg_act("sel.join", proc { vma.buf.convert_selected_text(:joinlines) }, "Join lines")
 # , J " (or ') quotes each line and joins with ", ": "line 1", "line 2"
 reg_act("sel.join.char", proc { |c|

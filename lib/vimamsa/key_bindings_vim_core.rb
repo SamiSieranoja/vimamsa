@@ -209,6 +209,7 @@ VIM_BINDINGS = {
     "V x" => "sel.cut",
     "V s" => "sel.change",
     "V c" => "sel.change",
+    "V o" => "sel.other_end",
     "V J" => "sel.join",
     "V u" => "case.sel.lower",
     "V U" => "case.sel.upper",

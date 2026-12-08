@@ -29,6 +29,25 @@ class TestBasicEditing < VmaTest
     assert_eq "hello\nworld\n", vma.clipboard.get
   end
 
+  # v o (vim): the cursor goes to the other end; the selection stays and
+  # grows from there
+  def test_visual_o_other_end
+    act 'buf.insert_txt("one two three")'
+    vma.buf.set_pos(4)
+    keys "v e"
+    assert_eq 4..6, vma.buf.get_visual_mode_range
+    keys "o"
+    assert_mode :visual
+    assert_pos 0, 4
+    assert_eq 4..6, vma.buf.get_visual_mode_range
+    keys "h"
+    assert_eq 3..6, vma.buf.get_visual_mode_range
+    keys "o"
+    assert_pos 0, 6
+    keys "l y"
+    assert_eq " two ", vma.clipboard.get
+  end
+
   def test_undo_redo
     act 'buf.insert_txt("hello")'
     assert_buf "hello\n"

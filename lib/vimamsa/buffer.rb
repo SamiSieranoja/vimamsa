@@ -1609,6 +1609,15 @@ class Buffer < String
     return true
   end
 
+  # Visual mode o (vim): the cursor goes to the other end of the selection,
+  # which stays the same
+  def selection_other_end()
+    return false if !@visual_mode || @selection_start.nil?
+    other = @selection_start
+    @selection_start = @pos
+    set_pos(other)
+  end
+
   # Start selection if not already started
   def continue_selection()
     start_selection if !@selection_active
