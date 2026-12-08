@@ -449,8 +449,7 @@ reg_act("debug.overlay.clear", proc { vma.gui.clear_overlay }, "Clear the drawin
 reg_act("debug.pry", proc { require "pry"; binding.pry }, "Open a pry console in the terminal")
 
 def gui_select_buffer_language
-  lm = GtkSource::LanguageManager.new
-  lm.set_search_path(lm.search_path << ppath("lang/"))
+  lm = Languages.manager
   all_lang_ids = lm.language_ids.sort
   @_lang_select_list = all_lang_ids
 

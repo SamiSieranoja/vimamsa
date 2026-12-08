@@ -191,10 +191,7 @@ end
 
 def gui_set_file_lang(id, lname)
   view = $vmag.buffers[id]
-  lm = GtkSource::LanguageManager.new
-  lang = nil
-  lm.set_search_path(lm.search_path << ppath("lang/"))
-  lang = lm.get_language(lname)
+  lang = Languages.manager.get_language(lname)
 
   view.buffer.language = lang
   view.buffer.highlight_syntax = true

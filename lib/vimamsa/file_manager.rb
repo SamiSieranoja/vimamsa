@@ -672,9 +672,7 @@ class FileManager
     return if view.nil?
     lang = nil
     if fn && File.file?(fn)
-      lm = GtkSource::LanguageManager.new
-      lm.set_search_path(lm.search_path << ppath("lang/"))
-      lang = lm.guess_language(fn)
+      lang = Languages.manager.guess_language(fn)
     end
     view.buffer.language = lang
     view.buffer.highlight_syntax = !lang.nil?

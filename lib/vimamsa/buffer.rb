@@ -181,9 +181,15 @@ class Buffer < String
     @lang = "php" if @fname.match(/\.(php)$/)
     @lsp = nil
 
-    lm = GtkSource::LanguageManager.new
+    # A header on the first line (Languages.add_detector) comes first
+    if (id = Languages.detect(first_line))
+      @lang = id
+      @lang_nfo = nil
+      gui_set_file_lang(@id, @lang)
+      return @lang
+    end
 
-    lm.set_search_path(lm.search_path << ppath("lang/"))
+    lm = Languages.manager
     # An empty name (a buffer that has no file yet) makes GtkSourceView print
     # a CRITICAL assertion
     lang = @fname.empty? ? nil : lm.guess_language(@fname)
@@ -205,6 +211,18 @@ class Buffer < String
     return @lang
   end
 
+  # The first line of the text, or of the file when the buffer has no text
+  # yet (language detection runs before the content is set)
+  def first_line
+    first = self.empty? ? nil : self[0, 200]
+    if first.nil? && @fname && File.file?(@fname) && File.readable?(@fname)
+      first = File.open(@fname, "rb") { |f| f.read(200) }.to_s.force_encoding("UTF-8").scrub
+    end
+    first.to_s.lines.first.to_s
+  rescue StandardError
+    ""
+  end
+
   # Interpreter in a "#!" line → GtkSourceView language id
   SHEBANG_LANGS = {
     /\Aruby/ => "ruby", /\Apython/ => "python3", /\A(ba|da|z|k|mk)?sh\z/ => "sh",
@@ -218,11 +236,7 @@ class Buffer < String
   # "#!/bin/bash -e". Reads the file when the buffer has no text yet
   # (detection runs before the content is set).
   def shebang_language
-    first = self.empty? ? nil : self[0, 200]
-    if first.nil? && @fname && File.file?(@fname) && File.readable?(@fname)
-      first = File.open(@fname, "rb") { |f| f.read(200) }.to_s.force_encoding("UTF-8").scrub
-    end
-    line = first.to_s.lines.first.to_s
+    line = first_line
     return nil unless line.start_with?("#!")
     words = line[2..].strip.split
     cmd = File.basename(words.shift.to_s)
