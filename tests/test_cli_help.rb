@@ -1,4 +1,5 @@
-# vimamsa --help: the options and the actions, without starting the editor
+# vimamsa --help: the options; --list-actions: the actions; neither starts
+# the editor
 # (lib/vimamsa/cli_help.rb)
 require "open3"
 require "rbconfig"
@@ -16,14 +17,24 @@ class TestCliHelp < VmaTest
     }
   end
 
-  def test_help_lists_options_and_actions
-    skip "needs a display" unless ENV["DISPLAY"] || ENV["WAYLAND_DISPLAY"]
+  # --help: the options only, not the actions
+  def test_help_lists_only_the_options
     out, st, listen = run_help("--help")
     assert st.success?, "exit status #{st.exitstatus}: #{out[-500..]}"
     assert_eq [], listen, "--help was passed to a running editor"
     assert out.include?("Usage: vimamsa"), out[0, 300]
-    assert out.include?("--intro")
-    assert out.include?("--user-dir")
+    %w[--intro --user-dir --list-actions].each { |o| assert out.include?(o), o }
+    assert !out.include?("Actions ("), "actions listed"
+    assert !out.lines.any? { |l| l.strip.start_with?("buf.save") }, "buf.save listed"
+    assert out.lines.size < 40, "#{out.lines.size} lines"
+  end
+
+  def test_list_actions
+    skip "needs a display" unless ENV["DISPLAY"] || ENV["WAYLAND_DISPLAY"]
+    out, st, listen = run_help("--list-actions")
+    assert st.success?, "exit status #{st.exitstatus}: #{out[-500..]}"
+    assert_eq [], listen, "--list-actions was passed to a running editor"
+    assert !out.include?("Usage: vimamsa"), "the usage too"
     lines = out.lines.map(&:strip)
     save = lines.find { |l| l.start_with?("buf.save ") }
     assert save, "buf.save not listed"
@@ -41,12 +52,11 @@ class TestCliHelp < VmaTest
     extra = (Dir[File.expand_path("../modules/*/*.rb", __dir__)] + [File.expand_path("../custom_example.rb", __dir__), get_dot_path("custom.rb")])
             .select { |f| File.exist?(f) }.map { |f| File.read(f) }.join
     missing = (live - listed).reject { |id| extra.include?(id) || extra.include?(":#{id.sub("sel.convert.", "")})") || id.include?("zz_") }
-    assert missing.empty?, "actions missing from --help: #{missing.inspect}"
+    assert missing.empty?, "actions missing from --list-actions: #{missing.inspect}"
     assert !out.include?("Init_vmaext\n" * 2)
   end
 
   def test_short_option
-    skip "needs a display" unless ENV["DISPLAY"] || ENV["WAYLAND_DISPLAY"]
     out, st, = run_help("-h")
     assert st.success?
     assert out.include?("Usage: vimamsa")

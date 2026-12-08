@@ -1,8 +1,8 @@
 module Vimamsa
-# vimamsa --help (exe/vimamsa): the command line options, then the actions.
-# The usage text needs nothing else, so it is printed before the rest of the
-# code loads; the actions are registered the way Editor#start does it, without
-# starting the GUI.
+# vimamsa --help (exe/vimamsa): the command line options. It needs nothing
+# else, so it is printed before the rest of the code loads. vimamsa
+# --list-actions: the actions, registered the way Editor#start does it,
+# without starting the GUI.
 
 CLI_USAGE = <<~TXT
   Usage: vimamsa [options] [file | dir ...]
@@ -21,7 +21,8 @@ CLI_USAGE = <<~TXT
                      return when its buffer is closed, e.g.
                      git config --global core.editor "vimamsa --wait"
     --intro          show the introduction page (Help ▸ Introduction) at start
-    -h, --help       this help, and the list of actions
+    --list-actions   all actions (to bind in custom.rb), with descriptions
+    -h, --help       this help
 TXT
 
 def self.print_cli_usage(io = $stdout)
@@ -68,7 +69,6 @@ end
 
 def self.print_cli_actions(io = $stdout)
   actions = cli_load_actions
-  io.puts
   io.puts "Actions (#{actions.dotted_ids.size}). Bind one to keys in custom.rb with"
   io.puts "bindkey \"C , x\", \"<action>\", or run it on the command line (:) as"
   io.puts "a.<action>!, e.g. a.buf.save!  Enabled modules add more."

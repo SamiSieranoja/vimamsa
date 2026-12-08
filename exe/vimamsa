@@ -43,8 +43,10 @@ $vma_user_dir ||= Vimamsa::UserDirs.default_config_dir
 # settings say. Removed from ARGV so it isn't taken for a file name.
 $vma_show_intro = !ARGV.delete("--intro").nil?
 
-# --help / -h: the options and the actions (cli_help.rb), then exit
-$vma_cli_help = [ARGV.delete("--help"), ARGV.delete("-h")].any?
+# --help / -h: the options; --list-actions: the actions (cli_help.rb). Then
+# exit, without starting the editor ($vma_cli_help is set for both).
+$vma_list_actions = !ARGV.delete("--list-actions").nil?
+$vma_cli_help = [ARGV.delete("--help"), ARGV.delete("-h")].any? || $vma_list_actions
 
 # --tmp-user-dir: a new, empty user dir in the system temp dir, deleted on
 # quit (tmp_user_dir.rb). After an editor restart the dir comes in the
@@ -162,15 +164,16 @@ end
 $LOAD_PATH.unshift(File.join(scriptdir, "lib"))
 $LOAD_PATH.unshift(File.join(scriptdir, "ext"))
 
-if $vma_cli_help
+if $vma_cli_help && !$vma_list_actions
   require "vimamsa/cli_help"
-  Vimamsa.print_cli_usage # before loading the rest (GTK takes a while)
+  Vimamsa.print_cli_usage # without loading the rest (GTK takes a while)
+  exit(0)
 end
 
 require "vimamsa"
 include Vimamsa
 
-if $vma_cli_help
+if $vma_list_actions
   Vimamsa.print_cli_actions
   exit(0)
 end
