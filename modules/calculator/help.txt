@@ -1,0 +1,17 @@
+❙Scientific Calculator❙
+A calculator widget inside the text: buttons for the basic functions,
+variables, and a button that writes the result into the buffer.
+
+◼ Set up
+Nothing to install. Turn the module on: Settings ▸ Preferences ▸ Modules.
+
+◼ Use
+Modules ▸ Insert Calculator puts the calculator at the cursor.
+- Type an expression in the display (or use the buttons), then = .
+- ↩ inserts the result after the calculator.
+- → var: give the result a name; the name becomes a button that adds it to
+  the expression.
+- sin, cos and tan take degrees.
+
+The calculator isn't saved with the file; it is gone when the buffer is
+closed.

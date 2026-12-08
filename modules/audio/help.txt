@@ -1,0 +1,14 @@
+❙Audio Playback❙
+Plays audio files linked from text files: a link ⟦audio:path/to/file.mp3⟧ in a
+.txt file plays the file when you follow it (enter on the link).
+
+◼ Set up
+Needs GStreamer and its plugins for the formats you play (on Ubuntu:
+sudo apt install gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly).
+Turn the module on: Settings ▸ Preferences ▸ Modules.
+
+◼ Keys
+⦁, m a⦁  audio mode:
+         ⦁f⦁ or ⦁right⦁  forward 5 s,  ⦁left⦁  back 5 s,
+         ⦁space⦁ or ⦁s⦁  stop,  ⦁q⦁ or ⦁esc⦁  leave the mode
+⦁, u s⦁  stop playback

@@ -1,0 +1,38 @@
+❙Calculation Notebook❙
+Jupyter-style calculations in any buffer, evaluated with rocktave: an
+Octave-like calculator whose input is Ruby (^ is power, 2/3 gives 0.6667,
+[1 2; 3 4] is a matrix, e, i and pi are predefined).
+
+◼ Set up
+1. Get rocktave: git clone https://github.com/SamiSieranoja/rocktave
+2. Tell the editor where it is, in custom.rb (⟦~/.config/vimamsa/custom.rb⟧):
+     cnf.notebook.rocktave_dir = "~/rocktave"
+   (not needed if rocktave is installed as a gem)
+3. Install the numo-narray gem, for the Ruby the editor runs on. If it is
+   missing, running a cell shows the command to install it.
+4. Turn the module on: Settings ▸ Preferences ▸ Modules.
+
+◼ Cells
+A cell is a block of lines between blank lines. Running it writes the results
+under the code as #> lines, which replace the results of the previous run:
+
+    A = [4 1; 2 3];
+    A.sum
+    #> 10
+
+    2/3
+    #> 0.6667
+
+Each line shows its value unless it ends with ;. Lines starting with # are
+comments. Variables carry over from one cell to the next: each buffer has its
+own session.
+
+◼ Keys
+⦁, x x⦁  run the cell at the cursor and go to the next one
+⦁, x a⦁  run all cells, top to bottom, in a new session
+⦁, x c⦁  remove all results
+⦁, x r⦁  new session (forget the variables)
+
+◼ Notes
+A long calculation freezes the editor until it finishes. ~/.rcalcrc is
+evaluated in every new session. All functions: doc/REFERENCE.md in rocktave.

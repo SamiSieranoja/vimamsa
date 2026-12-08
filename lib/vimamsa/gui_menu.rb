@@ -85,6 +85,7 @@ module Vimamsa
       add_to_menu "Help.Intro", { :label => "Introduction", :action => "help.intro" }
       add_to_menu "Help.KeyBindings", { :label => "Show key bindings", :action => "help.keys" }
       add_to_menu "Help.VimIntro", { :label => "Vimamsa for Vim users", :action => "help.vim_intro" }
+      add_to_menu "Help.Modules", { :label => "Modules", :action => "help.modules" }
       add_to_menu "Help.VimConflicts", { :label => "Vim keys that differ in vimlike", :action => "help.vim_conflicts" }
       add_to_menu "Help.InstallDemo", { :action => "app.demo" }
 

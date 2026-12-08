@@ -1302,6 +1302,7 @@ class Buffer < String
       when "keybindings" then call_action("help.keys")
       when "vim_conflicts" then call_action("help.vim_conflicts")
       when *HELP_PAGES then show_help_page(word)
+      when ->(w) { module_help_page?(w) } then show_help_page(word)
       else message("No help page #{word}")
       end
     elsif wtype == :run

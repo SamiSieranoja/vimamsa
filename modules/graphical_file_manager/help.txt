@@ -1,0 +1,21 @@
+❙Graphical File Manager❙
+A file browser with a preview, used with the keyboard as a buffer is.
+
+◼ Set up
+Nothing to install. Turn the module on: Settings ▸ Preferences ▸ Modules.
+
+◼ Keys
+⦁, o⦁  open the file manager (also Modules ▸ Graphical File Manager)
+In the file manager:
+⦁j⦁ ⦁k⦁      next / previous,  ⦁g g⦁ ⦁G⦁  first / last
+⦁h⦁ ⦁l⦁      parent directory / enter it or open the file
+⦁s⦁          easy jump to a visible entry
+⦁/⦁          search names (⦁n⦁ ⦁N⦁ next / previous),  ⦁f⦁  filter
+⦁v⦁ ⦁V⦁      select a range / everything,  ⦁m⦁  mark
+⦁a⦁          actions for the selected entries
+⦁r⦁          rename,  ⦁y y⦁ copy,  ⦁p⦁  paste here
+⦁.⦁          hidden files on/off,  ⦁R⦁  reload
+⦁o f⦁ ⦁o m⦁ ⦁o s⦁ ⦁o g⦁  sort by name / time / size / Git status
+⦁o p⦁        preview on/off
+⦁?⦁          all the keys
+⦁esc⦁        leave the selection, or close

@@ -46,6 +46,7 @@ require "vimamsa/demo_player"
 require "vimamsa/demo_recorder"
 require "vimamsa/run_ruby"
 require "vimamsa/intro_page"
+require "vimamsa/module_help"
 require "vimamsa/cli_help"
 require_relative "tmp_user_dir" # also loaded by exe/vimamsa, before the rest
 require_relative "user_dirs" # also loaded by exe/vimamsa, before the rest

@@ -96,7 +96,11 @@ end
 
 # The text of help page name, with the placeholders filled in
 def help_page_text(name)
-  File.read(File.join(HELP_DIR, "#{name}.txt"))
+  src = if name == "modules" then module_help_index
+    elsif (m = module_help_page_name(name)) then module_help_text(m)
+    else File.read(File.join(HELP_DIR, "#{name}.txt"))
+    end
+  src
       .gsub("{vim_key_table}") { help_vim_key_table }
       .gsub(/\{key:([^}]+)\}/) { help_key_text($1) }
       .gsub(/⟦run:[^⟧\n]*⟧/) { "#{HPT_BUTTON_SLOT}#{$&}" } # the char a button takes
@@ -109,12 +113,18 @@ HPT_BUTTON_SLOT = " "
 
 # Opens help page name in a read-only buffer, or switches to it if open
 def show_help_page(name)
+  text = help_page_text(name)
   b = vma.buffers.list.find { |x| x.help_page == name }
+  # A module page shows whether the module is enabled: a new one if that changed
+  if b && module_help_page?(name) && b.to_s != text
+    vma.buffers.close_other_buffer(b.id)
+    b = nil
+  end
   if b
     vma.buffers.set_current_buffer_by_id(b.id)
     return b
   end
-  b = create_new_buffer(help_page_text(name), name)
+  b = create_new_buffer(text, name)
   b.help_page = name
   b.read_only = true
   b.set_language("hyperplaintext")

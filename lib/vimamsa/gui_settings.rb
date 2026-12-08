@@ -91,7 +91,9 @@ def all_settings_defs
     label = info[:name] || mod_name.split(/[_\-]/).map(&:capitalize).join(" ")
     no_restart = info[:no_restart] || false
     restart_note = no_restart ? "" : " (requires restart)"
-    { :key => [:modules, mod_name.to_sym, :enabled], :label => "#{label}#{restart_note}", :type => :bool, :no_restart => no_restart }
+    help = File.exist?(module_help_file(mod_name)) ? "module/#{mod_name}" : nil
+    { :key => [:modules, mod_name.to_sym, :enabled], :label => "#{label}#{restart_note}", :type => :bool, :no_restart => no_restart,
+      :help => help }
   end
   return SETTINGS_DEFS unless module_settings.any?
   SETTINGS_DEFS + [{ :label => "Modules", :settings => module_settings }]
@@ -139,6 +141,13 @@ class SettingsDialog
           @widgets[s[:key]] = { :widget => widget, :type => s[:type], :no_restart => s[:no_restart], :prev_value => cnf_get(s[:key]) }
           grid.attach(label, 0, grid_row, 1, 1)
           grid.attach(widget, 1, grid_row, 1, 1)
+          if s[:help]
+            page = s[:help]
+            btn = Gtk::Button.new(:label => "Help")
+            btn.valign = :center
+            btn.signal_connect("clicked") { run_dialog_callback("module help") { show_help_window(page) } }
+            grid.attach(btn, 2, grid_row, 1, 1)
+          end
         end
         grid_row += 1
       end
@@ -159,6 +168,28 @@ class SettingsDialog
     outer.append(hbox)
 
     on_submit_escape(@window, escape: proc { @window.destroy })
+  end
+
+  # A help page (a module's, before it is enabled too) in a window over the
+  # dialog, as plain text: the dialog is modal, so the page can't be opened
+  # in the editor while it is up
+  def show_help_window(page)
+    w = make_modal_window(page.sub("module/", "Help: "))
+    w.set_transient_for(@window)
+    w.default_width = 640
+    w.default_height = 560
+    tv = Gtk::TextView.new
+    tv.editable = false
+    tv.wrap_mode = :word
+    tv.monospace = true
+    tv.left_margin = tv.right_margin = tv.top_margin = 12
+    tv.buffer.text = help_page_text(page).delete("⦁❙")
+    sw = Gtk::ScrolledWindow.new
+    sw.set_child(tv)
+    w.set_child(sw)
+    on_submit_escape(w, escape: proc { w.destroy })
+    w.present
+    w
   end
 
   def make_widget(s)

@@ -198,6 +198,7 @@ reg_act("help.demo.recorded.last", proc {
   k ? DemoPlayer.toggle(k) : message("No recorded demos (record one: help.demo.record)")
 }, "Play the demo recorded last")
 reg_act("help.intro", proc { show_help_page("intro") }, "Show the introduction page")
+reg_act("help.modules", proc { show_help_page("modules") }, "Show the modules and their help pages")
 reg_act("help.vim_intro", proc { show_help_page("vim_intro") }, "Show the main differences from Vim")
 reg_act("help.intro.startup.toggle", proc { toggle_intro_on_startup }, "Show the introduction page at start, or not")
 reg_act("app.customrb.reload", proc { reload_customrb }, "Reload custom.rb")

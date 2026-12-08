@@ -1,0 +1,37 @@
+❙Voice Dictation❙
+Speak, and the text is written at the cursor. faster-whisper transcribes the
+microphone's audio on your own computer. A quick draft appears while you
+speak; when you stop, a final, more accurate pass replaces it.
+
+◼ Set up
+1. ffmpeg: sudo apt install ffmpeg
+2. GStreamer for the microphone:
+     sudo apt install gstreamer1.0-plugins-good gstreamer1.0-pulseaudio
+3. faster-whisper, e.g. in its own Python environment:
+     python3 -m venv ~/whisper-venv
+     ~/whisper-venv/bin/pip install faster-whisper
+   and in custom.rb:  cnf.dictation.python = "~/whisper-venv/bin/python"
+4. Turn the module on: Settings ▸ Preferences ▸ Modules.
+The first dictation downloads the model (large-v3, about 3 GB). Without an
+NVIDIA GPU, use a smaller model on the CPU (settings below).
+
+◼ Keys
+⦁, k⦁      start dictating (again: stop)
+⦁, ; k⦁    start, choosing a prompt first
+⦁, , k⦁    dictation mode, not listening yet
+In dictation mode: ⦁space⦁ start / stop listening, ⦁enter⦁ new line,
+⦁esc⦁ leave.
+Don't edit elsewhere in the buffer while dictating.
+
+◼ Code review
+⦁, ; r⦁ starts dictation for a code review: select some code (⦁v⦁ or with the
+mouse) and talk about it. When the selection ends, what you said is added
+above the code as a comment. ⦁c⦁ in dictation mode turns review on and off.
+
+◼ Settings (custom.rb)
+    cnf.dictation.model = "large-v3"     # small, medium, ...
+    cnf.dictation.language = "en"
+    cnf.dictation.device = "auto"        # "cpu" without a GPU
+    cnf.dictation.compute_type = "float16"   # "int8" on the CPU
+    cnf.dictation.python = "python3"
+More settings are listed at the top of modules/dictation/dictation.rb.

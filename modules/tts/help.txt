@@ -1,0 +1,19 @@
+❙Text to Speech❙
+Reads the selected text aloud with a Piper neural voice.
+
+◼ Set up
+1. Piper: pip install piper-tts (piper must be on PATH)
+2. aplay: sudo apt install alsa-utils
+3. A voice in ~/piper-voices, e.g. en_GB-alan-medium (the .onnx and
+   .onnx.json files):
+     python3 -m piper.download_voices en_GB-alan-medium --data-dir ~/piper-voices
+4. Turn the module on: Settings ▸ Preferences ▸ Modules.
+
+◼ Keys
+⦁, s⦁  (Visual mode) speak the selection
+⦁, q⦁  stop speaking
+
+◼ Settings (custom.rb)
+    cnf.tts.voice = "en_GB-alan-medium"
+    cnf.tts.data_dir = "~/piper-voices"
+    cnf.tts.rate = 22050     # default: from the voice's .onnx.json

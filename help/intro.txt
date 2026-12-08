@@ -31,5 +31,6 @@ To edit something:
 ◼ Learn more
 ⟦run:help.keys|Key bindings⟧  all key bindings
 ⟦run:app.demo|Install demo files⟧  text and images to try
+⟦run:help.modules|Modules⟧  optional parts: what they do, how to set them up
 
 ⟦run:help.intro.startup.toggle|Show at startup: on / off⟧

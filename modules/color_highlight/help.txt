@@ -1,0 +1,9 @@
+❙Hex Color Highlight❙
+Shows color codes such as #3DCBB5, #fa0 or #11223344 in their own color, in
+any file.
+
+◼ Set up
+Nothing to install. Turn the module on: Settings ▸ Preferences ▸ Modules.
+
+◼ Keys
+⦁, ; h c⦁  colors on/off

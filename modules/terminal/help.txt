@@ -1,0 +1,30 @@
+❙Terminal❙
+Shell commands inside the editor: run buffers, ⟦sh:…⟧ command buttons in text
+files, and a terminal widget inside a buffer.
+
+◼ Set up
+Needs VTE for GTK 4 (on Ubuntu: sudo apt install gir1.2-vte-3.91).
+Turn the module on: Settings ▸ Preferences ▸ Modules.
+
+◼ Run buffers
+Modules ▸ Run Command… asks for a command and runs it in a terminal in a new
+buffer. When it exits, the buffer gets its output, and the run is saved in
+Modules ▸ Run History.
+In a run buffer:
+⦁ctrl!⦁   keys go to the program (⦁ctrl!⦁ again: back)
+⦁j⦁ ⦁k⦁   scroll,  ⦁g g⦁ ⦁G⦁  top / bottom
+⦁b⦁       back to the previous buffer (the command keeps running)
+⦁K⦁       kill the command
+⦁y⦁       copy the selection,  ⦁p⦁  paste into the program
+⦁Y⦁       copy the text so far into a new buffer
+⦁?⦁       these keys
+
+◼ Command buttons
+A link of the form [sh:LABEL|COMMAND] in a .txt file, written with the ⟦ ⟧
+brackets instead of [ ], shows a button that runs the command in a run
+buffer; with sh! the output is added to the file instead. A file's commands
+run only after you allow them. The demo file (Help ▸ Install demo) has one.
+
+◼ Terminal widget
+Modules ▸ Insert Terminal puts an interactive shell at the cursor. Click it to
+type into it; Copy to buffer adds its visible text after it.

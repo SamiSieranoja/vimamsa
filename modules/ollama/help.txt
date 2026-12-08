@@ -1,0 +1,19 @@
+❙Ollama❙
+Improves the selected text with a local language model (Ollama).
+
+◼ Set up
+1. Install Ollama: https://ollama.com (it runs as a local server)
+2. Get the model: ollama pull qwen3.5:0.8b
+   (or another one; see the settings below)
+3. Turn the module on: Settings ▸ Preferences ▸ Modules.
+
+◼ Keys (Visual mode)
+⦁, o i⦁      replace the selection with an improved version
+⦁, o 3 i⦁    three alternatives (1-9), added after the paragraph
+
+◼ Settings (custom.rb)
+    cnf.ollama.model = "qwen3.5:0.8b"
+    cnf.ollama.host = "localhost"
+    cnf.ollama.port = 11434
+    cnf.ollama.timeout = 60
+    cnf.ollama.multi_temperature = 1.2   # for the alternatives
