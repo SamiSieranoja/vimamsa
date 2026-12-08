@@ -63,6 +63,20 @@ class TestHptHiddenMarkup < VmaTest
     assert_buf "❙oc❙\ntext\n"
   end
 
+  # 0 (and h) onto marks at the start of a line: the line's first visible
+  # char, not the end of the line above
+  def test_line_start_with_marks
+    b = setup_text("intro\n◼ Title here\n⦁bold⦁ word\n╱it╱ x\n")
+    [["Title", "T"], ["word", "b"], ["x", "i"]].each do |from, want|
+      b.set_pos(b.to_s.index(from) + 1)
+      keys("l") # the previous position, as in use: on the line
+      keys("0")
+      assert_eq want, b[b.pos], "0 from #{from}"
+      keys("h")
+      assert_eq want, b[b.pos], "h at the line start from #{from}"
+    end
+  end
+
   def test_j_k_keep_the_visible_column
     b = setup_text("⦁abc⦁ def\nabcdefgh\n")
     b.set_pos(b.to_s.index("d"))

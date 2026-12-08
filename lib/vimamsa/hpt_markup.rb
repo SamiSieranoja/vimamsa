@@ -450,6 +450,13 @@ def hpt_skip_hidden_marks(b)
     room = ->(q, d) { d > 0 ? q < b.size - 1 : q > 0 }
     p = pos
     p += dir while room.(p, dir) && hidden.call(p)
+    # Back past the marks at a line's start (0, h): the line's first visible
+    # char, not the end of the line above
+    if dir < 0 && p < pos && b[p] == "\n"
+      dir = 1
+      p = pos
+      p += dir while room.(p, dir) && hidden.call(p)
+    end
     # at the start or end of the buffer: the other way
     p -= dir while room.(p, -dir) && hidden.call(p)
     b.set_pos(p) if p != b.pos
