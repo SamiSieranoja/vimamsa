@@ -29,6 +29,8 @@ own session.
 
 ◼ Keys
 ⦁, x x⦁  run the cell at the cursor and go to the next one
+⦁, x l⦁  run just the line at the cursor (the results go under it) and go to
+         the next line; a matrix or def over several lines runs whole
 ⦁, x a⦁  run all cells, top to bottom, in a new session
 ⦁, x c⦁  remove all results
 ⦁, x r⦁  new session (forget the variables)

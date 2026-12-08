@@ -92,6 +92,66 @@ class TestNotebook < VmaTest
     end
   end
 
+  # , x l: one line; results right under it, the cursor to the next code line
+  def test_run_line
+    with_fake do
+      set_text("a = 2\nb = a * 5\nb + 1\n")
+      keys ", x l"
+      assert_buf "a = 2\n#> 2\nb = a * 5\nb + 1\n"
+      assert_pos 2, 0
+      keys ", x l"
+      assert_buf "a = 2\n#> 2\nb = a * 5\n#> 10\nb + 1\n"
+      assert_pos 4, 0
+      # again on a line with results: they are replaced
+      vma.buf.instance_variable_get(:@notebook_session).run("a = 7;") {}
+      vma.buf.set_pos(vma.buf.to_s.index("b = a"))
+      keys ", x l"
+      assert_buf "a = 2\n#> 2\nb = a * 5\n#> 35\nb + 1\n"
+      # the cell: the line results go, all results under the cell
+      keys ", x x"
+      assert_buf "a = 2\nb = a * 5\nb + 1\n#> 2\n#> 10\n#> 11\n"
+      act "notebook.clear"
+      assert_buf "a = 2\nb = a * 5\nb + 1\n"
+    end
+  end
+
+  def test_run_line_not_on_code
+    with_fake do
+      set_text("1\n#> 1\n\n2\n")
+      vma.buf.set_pos(vma.buf.to_s.index("#>"))
+      act "notebook.run_line"
+      assert_buf "1\n#> 1\n\n2\n"
+      vma.buf.set_pos(vma.buf.to_s.index("\n\n") + 1)
+      act "notebook.run_line"
+      assert_buf "1\n#> 1\n\n2\n"
+    end
+  end
+
+  # An input over several lines (here: until the brackets close) runs whole
+  class BracketEngine < FakeEngine
+    def incomplete?(src) = src.count("[") > src.count("]")
+    # as Rcalc::Session#chunks: lines joined while the input isn't complete
+    def chunks(lines)
+      acc = +""
+      lines.each { |l| acc << l; next if incomplete?(acc); yield acc unless acc.strip.empty?; acc = +"" }
+      yield acc unless acc.strip.empty?
+    end
+  end
+
+  def test_run_line_multiline_input
+    setup_module
+    old = Vimamsa::Notebook.engine_factory
+    Vimamsa::Notebook.engine_factory = proc { BracketEngine.new }
+    Vimamsa::Notebook.reset(vma.buf)
+    set_text("x = [1,\n 2]\nx.sum\n")
+    act "notebook.run_line"
+    assert_buf "x = [1,\n 2]\n#> [1, 2]\nx.sum\n"
+    assert_pos 3, 0
+  ensure
+    Vimamsa::Notebook.engine_factory = old
+    Vimamsa::Notebook.reset(vma.buf)
+  end
+
   def test_keys_unbound_on_disable
     setup_module
     notebook_disable

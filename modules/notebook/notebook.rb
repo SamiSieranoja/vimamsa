@@ -19,6 +19,9 @@
 # start with "#" are comments, for text between the calculations.
 #
 #   , x x  run the cell at the cursor and go to the next one
+#   , x l  run the line at the cursor (its results go under it) and go to
+#          the next line; an input that goes on (an open bracket, a def)
+#          runs with the lines it needs
 #   , x a  run all cells, top to bottom, in a new session
 #   , x c  remove all results
 #   , x r  new session for this buffer (forget the variables)
@@ -123,11 +126,38 @@ module Notebook
     outs.join("\n").lines.map { |l| l = l.chomp; l.empty? ? "#>\n" : "#> #{l}\n" }.join
   end
 
-  # [pos, old text, new text] of a cell run: its old results replaced
-  def self.cell_edit(engine, lines, starts, c)
-    pos = starts[c.last_code + 1]
-    old = lines[(c.last_code + 1)..c.last].join
-    [pos, old, evaluate(engine, lines[c.first..c.last_code])]
+  # [pos, old text, new text] edits of a cell run: the results of single
+  # lines inside the cell removed, the old results under it replaced
+  def self.cell_edits(engine, lines, starts, c)
+    code = (c.first..c.last_code).reject { |i| output_line?(lines[i]) }
+    inner = (c.first..c.last_code).select { |i| output_line?(lines[i]) }
+    edits = inner.map { |i| [starts[i], lines[i], ""] }
+    edits << [starts[c.last_code + 1], lines[(c.last_code + 1)..c.last].join, evaluate(engine, lines.values_at(*code))]
+    merge_edits(edits)
+  end
+
+  # Neighboring line deletes into one edit (apply wants them apart)
+  def self.merge_edits(edits)
+    edits.each_with_object([]) { |e, out|
+      if out.any? && out[-1][0] + out[-1][1].size == e[0] && out[-1][2].empty?
+        out[-1] = [out[-1][0], out[-1][1] + e[1], e[2]]
+      else
+        out << e
+      end
+    }
+  end
+
+  # Line indexes of the input that starts on line l: l, and the lines after
+  # it (results skipped) while the input isn't complete, within the cell
+  def self.input_lines(engine, lines, l, last)
+    idx = [l]
+    return idx unless engine.respond_to?(:incomplete?)
+    k = l
+    while k < last && engine.incomplete?(lines.values_at(*idx).join)
+      k += 1
+      idx << k unless output_line?(lines[k])
+    end
+    idx
   end
 
   # Apply edits (ascending, not overlapping) as one change, in an undo step
@@ -161,12 +191,35 @@ module Notebook
     return message("Notebook: no cell here") if c.nil?
     engine = session(b)
     starts = line_starts(lines)
-    edit = cell_edit(engine, lines, starts, c)
+    edits = cell_edits(engine, lines, starts, c)
     nxt = cells[cells.index(c) + 1]
-    apply(b, [edit])
+    apply(b, edits)
     if nxt
-      b.set_pos(starts[nxt.first] + edit[2].size - edit[1].size)
+      b.set_pos(starts[nxt.first] + edits.sum { |_p, old, new| new.size - old.size })
     end
+  rescue LoadError => e
+    message("Notebook: #{e.message}")
+  end
+
+  # Run the line at the cursor: its results go right under it, replacing
+  # the ones there. The cursor goes to the next line of code.
+  def self.run_line(b = vma.buf)
+    lines = b.to_s.lines
+    l = b.lpos
+    c = cells(lines).find { |x| x.first <= l && l <= x.last_code }
+    if c.nil? || output_line?(lines[l])
+      return message("Notebook: no code on this line")
+    end
+    engine = session(b)
+    idx = input_lines(engine, lines, l, c.last_code)
+    e = idx.last
+    r = e
+    r += 1 while r + 1 < lines.size && output_line?(lines[r + 1])
+    starts = line_starts(lines)
+    edit = [starts[e + 1], lines[(e + 1)..r].join, evaluate(engine, lines.values_at(*idx))]
+    apply(b, [edit])
+    nxt = ((r + 1)...lines.size).find { |i| !lines[i].strip.empty? && !output_line?(lines[i]) }
+    b.set_pos(starts[nxt] + edit[2].size - edit[1].size) if nxt
   rescue LoadError => e
     message("Notebook: #{e.message}")
   end
@@ -177,7 +230,7 @@ module Notebook
     engine = session(b)
     lines = b.to_s.lines
     starts = line_starts(lines)
-    apply(b, cells(lines).map { |c| cell_edit(engine, lines, starts, c) })
+    apply(b, cells(lines).flat_map { |c| cell_edits(engine, lines, starts, c) })
   rescue LoadError => e
     message("Notebook: #{e.message}")
   end
@@ -185,22 +238,22 @@ module Notebook
   def self.clear(b = vma.buf)
     lines = b.to_s.lines
     starts = line_starts(lines)
-    edits = cells(lines).select { |c| c.last > c.last_code }.map { |c|
-      [starts[c.last_code + 1], lines[(c.last_code + 1)..c.last].join, ""]
-    }
-    apply(b, edits)
+    edits = lines.each_index.select { |i| output_line?(lines[i]) }.map { |i| [starts[i], lines[i], ""] }
+    apply(b, merge_edits(edits))
   end
 end
 end
 
 def notebook_init
   reg_act("notebook.run_cell", proc { Vimamsa::Notebook.run_cell }, "Notebook: run the cell at the cursor")
+  reg_act("notebook.run_line", proc { Vimamsa::Notebook.run_line }, "Notebook: run the line at the cursor")
   reg_act("notebook.run_all", proc { Vimamsa::Notebook.run_all }, "Notebook: run all cells in a new session")
   reg_act("notebook.clear", proc { Vimamsa::Notebook.clear }, "Notebook: remove all results")
   reg_act("notebook.reset", proc { Vimamsa::Notebook.reset(vma.buf); message("Notebook: new session") },
           "Notebook: new session for this buffer")
   add_keys "notebook", {
     "C , x x" => "notebook.run_cell",
+    "C , x l" => "notebook.run_line",
     "C , x a" => "notebook.run_all",
     "C , x c" => "notebook.clear",
     "C , x r" => "notebook.reset",
@@ -210,8 +263,8 @@ def notebook_init
 end
 
 def notebook_disable
-  %w[run_cell run_all clear reset].each { |a| unreg_act("notebook.#{a}") }
-  %w[x a c r].each { |k| unbindkey "C , x #{k}" }
+  %w[run_cell run_line run_all clear reset].each { |a| unreg_act("notebook.#{a}") }
+  %w[x l a c r].each { |k| unbindkey "C , x #{k}" }
   vma.gui.menu.remove_module_action("notebook.run_cell")
   vma.gui.menu.remove_module_action("notebook.run_all")
 end
