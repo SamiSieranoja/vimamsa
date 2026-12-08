@@ -12,7 +12,7 @@ Bindings that modules and `custom.rb` add at startup are not included.
 | Added to vimlike from the shared table (`VIM_BINDINGS`, key_bindings_vim_core.rb) | 461 |
 | Missing from vimlike (no conflict, could be added) | 0 |
 | vim keymap only (left out of vimlike on purpose) | 0 |
-| Shared (same keys, same action) | 145 |
+| Shared (same keys, same action) | 146 |
 
 ## Conflicts
 
@@ -236,6 +236,7 @@ Left out of vimlike on purpose (`VIM_KEYMAP_ONLY`, key_bindings_vim_core.rb).
 | V | <code>l</code> | <code>move.char.next</code> |
 | V | <code>left</code> | <code>move.char.prev</code> |
 | V | <code>m &lt;char&gt;</code> | <code>mark.set</code> |
+| V | <code>o</code> | <code>sel.other_end</code> |
 | V | <code>pagedown</code> | <code>move.page.next</code> |
 | V | <code>pageup</code> | <code>move.page.prev</code> |
 | V | <code>q &lt;char&gt;</code> | <code>macro.record</code> |

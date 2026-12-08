@@ -105,8 +105,8 @@ class TestIntroPage < VmaTest
   def test_marks_hidden_on_help_page
     b = show_help_page("intro")
     drain_idle
-    # the first marked key on the page (e.g. ⦁ctrl!⦁ from {key:...})
-    m = b.match(/⦁[^⦁\n]+⦁/)
+    # the first marked key inside a line (e.g. ⦁ctrl!⦁ from {key:...})
+    m = b.match(/(?<=[^\n])⦁[^⦁\n]+⦁/)
     assert m, "no ⦁ marks on the page"
     i = m.begin(0)
     assert hidden?(b, i), "opening mark shown"
@@ -118,6 +118,12 @@ class TestIntroPage < VmaTest
     assert_eq i + 1, b.pos, "cursor on the hidden opening mark"
     keys "h"
     assert_eq i - 1, b.pos, "cursor back on the hidden opening mark"
+    # at a line start (⦁COMMAND⦁: ...) h stays on the line, as in vim
+    ls = b.match(/^⦁[^⦁\n]+⦁/).begin(0)
+    b.set_pos(ls + 2)
+    hpt_skip_hidden_marks(b)
+    keys "h"
+    assert_eq ls + 1, b.pos, "h from the line's first visible char"
     # an editable buffer shows them
     e = create_new_buffer("a ⦁key⦁ b\n", "marktest")
     gui_set_file_lang(e.id, "hyperplaintext")
