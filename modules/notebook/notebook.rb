@@ -56,6 +56,13 @@ module Notebook
       raise LoadError, "rocktave not found: set cnf.notebook.rocktave_dir in custom.rb" if dir.nil?
       require File.join(File.expand_path(dir), "lib", "rcalc")
     end
+  rescue LoadError => e
+    # A gem rocktave needs: for the Ruby the editor runs on (the AppImage has
+    # its own Ruby, which looks for gems only in its own dir and ~/.gem)
+    gem = e.message[/-- (numo\/narray|prism)/, 1]
+    raise if gem.nil?
+    raise LoadError, "rocktave needs the #{gem.sub("/", "-")} gem for #{RbConfig.ruby}: " \
+                     "#{RbConfig.ruby} -S gem install --user-install #{gem.sub("/", "-")}"
   end
 
   # The buffer's session, created on first use. Kept in the buffer, so it
