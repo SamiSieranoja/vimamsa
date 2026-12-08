@@ -26,6 +26,10 @@
 #   , x c  remove all results
 #   , x r  new session for this buffer (forget the variables)
 #
+# Highlighting (lang/rocktave.lang): a first line "# rocktave" (or a #! line
+# that runs rcalc.rb) makes the file a notebook: code as Ruby, results and
+# comments each in their own style. Checked on open and on save.
+#
 # rocktave is found with `require "rcalc"` (an installed gem, or the load
 # path), or in cnf.notebook.rocktave_dir (custom.rb):
 #   cnf.notebook.rocktave_dir = "~/src/rocktave"
@@ -86,6 +90,46 @@ module Notebook
   end
 
   def self.output_line?(l) = l.match?(OUT_RE)
+
+  HEADER_RE = /\A(#!?\s*rocktave\b|#!.*\brcalc(\.rb)?\b)/
+  LANG_DIR = File.join(__dir__, "lang")
+
+  def self.header?(first_line) = first_line.match?(HEADER_RE)
+
+  # The language of b again, when the header was added or removed (or the
+  # module turned on or off)
+  def self.redetect(b)
+    want = enabled? && header?(b.first_line)
+    return if want == (b.lang == "rocktave")
+    if want
+      b.set_language("rocktave")
+    elsif b.fname
+      b.detect_file_language
+    end
+  end
+
+  class << self
+    attr_accessor :enabled
+    alias enabled? enabled
+  end
+
+  def self.enable_highlighting
+    self.enabled = true
+    Languages.add_dir(LANG_DIR)
+    Languages.add_detector(:notebook) { |l| "rocktave" if header?(l) }
+    unless $notebook_save_hook
+      $notebook_save_hook = true
+      vma.hook.register(:file_saved, proc { |b| redetect(b) })
+    end
+    vma.buffers.list.each { |b| redetect(b) }
+  end
+
+  def self.disable_highlighting
+    self.enabled = false
+    Languages.remove_detector(:notebook)
+    vma.buffers.list.each { |b| redetect(b) }
+    Languages.remove_dir(LANG_DIR)
+  end
 
   def self.cells(lines)
     cells = []
@@ -260,9 +304,11 @@ def notebook_init
   }
   vma.gui.menu.add_module_action("notebook.run_cell", "Notebook: Run Cell")
   vma.gui.menu.add_module_action("notebook.run_all", "Notebook: Run All")
+  Vimamsa::Notebook.enable_highlighting
 end
 
 def notebook_disable
+  Vimamsa::Notebook.disable_highlighting
   %w[run_cell run_line run_all clear reset].each { |a| unreg_act("notebook.#{a}") }
   %w[x l a c r].each { |k| unbindkey "C , x #{k}" }
   vma.gui.menu.remove_module_action("notebook.run_cell")

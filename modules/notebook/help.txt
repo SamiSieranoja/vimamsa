@@ -27,6 +27,14 @@ Each line shows its value unless it ends with ;. Lines starting with # are
 comments. Variables carry over from one cell to the next: each buffer has its
 own session.
 
+◼ Notebook files
+Start a file with the line
+    # rocktave
+(or a #! line that runs rcalc.rb) and it is highlighted as a notebook: the
+code as Ruby, the #> results and the comments each in their own colors. The
+header is looked for when the file is opened or saved. The keys work in any
+buffer, with or without it.
+
 ◼ Keys
 ⦁, x x⦁  run the cell at the cursor and go to the next one
 ⦁, x l⦁  run just the line at the cursor (the results go under it) and go to

@@ -1,3 +1,4 @@
+require "tmpdir"
 # modules/notebook: Jupyter-style cells evaluated with rocktave. Most tests
 # use a stand-in engine (plain Ruby eval) so they run where rocktave isn't
 # installed; test_rocktave uses the real one when it is found.
@@ -150,6 +151,69 @@ class TestNotebook < VmaTest
   ensure
     Vimamsa::Notebook.engine_factory = old
     Vimamsa::Notebook.reset(vma.buf)
+  end
+
+  # --- highlighting (lang/rocktave.lang) ---
+
+  def notebook_file(dir, name, text)
+    f = File.join(dir, name)
+    File.write(f, text)
+    open_new_file(f)
+    vma.buf
+  end
+
+  def test_header_selects_the_language
+    setup_module
+    assert Vimamsa::Languages.manager.get_language("rocktave"), "rocktave.lang not found"
+    Dir.mktmpdir("vma_nb") do |d|
+      assert_eq "rocktave", notebook_file(d, "calc.txt", "# rocktave\n1 + 1\n").lang
+      assert_eq "rocktave", notebook_file(d, "script", "#!/usr/bin/env rcalc.rb\n2/3\n").lang
+      assert_eq "hyperplaintext", notebook_file(d, "plain.txt", "1 + 1\n# rocktave later\n").lang
+    end
+  end
+
+  # Added or removed header: on save; module off: the usual language again
+  def test_header_on_save_and_module_off
+    setup_module
+    Dir.mktmpdir("vma_nb") do |d|
+      b = notebook_file(d, "n.txt", "x = 1\n")
+      assert_eq "hyperplaintext", b.lang
+      b.insert_chars(0, "# rocktave\n")
+      b.save
+      assert_eq "rocktave", b.lang
+      b.delete_chars(0, "# rocktave\n".size)
+      b.save
+      assert_eq "hyperplaintext", b.lang
+      b.insert_chars(0, "# rocktave\n")
+      b.save
+      notebook_disable
+      assert_eq "hyperplaintext", b.lang
+      assert_eq nil, Vimamsa::Languages.detect("# rocktave")
+      notebook_init
+      assert_eq "rocktave", b.lang
+    end
+  end
+
+  # Code (Ruby), results, error results and comments are told apart
+  def test_highlight_contexts
+    setup_module
+    Dir.mktmpdir("vma_nb") do |d|
+      t = "# rocktave\n# a note\nx = 2/3\n#> 0.6667\nfoo\n#> NameError: undefined\n"
+      b = notebook_file(d, "h.txt", t)
+      vbuf = b.view.buffer
+      vbuf.ensure_highlight(vbuf.start_iter, vbuf.end_iter)
+      classes = ->(str, off = 1) {
+        it = vbuf.get_iter_at(offset: t.index(str) + off)
+        %w[rocktave-header rocktave-result comment].select { |c|
+          vbuf.respond_to?(:iter_has_context_class?) ? vbuf.iter_has_context_class?(it, c) : vbuf.iter_has_context_class(it, c)
+        }
+      }
+      assert classes.("# rocktave").include?("rocktave-header"), classes.("# rocktave").inspect
+      assert_eq ["comment"], classes.("# a note", 3)
+      assert_eq [], classes.("x = 2/3")
+      assert_eq ["rocktave-result"], classes.("#> 0.6667", 4)
+      assert_eq ["rocktave-result"], classes.("#> NameError", 4)
+    end
   end
 
   def test_keys_unbound_on_disable

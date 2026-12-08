@@ -45,4 +45,6 @@
   <style name="def:heading6"                scale="1.0" bold="true" foreground="heading" />
   <style name="def:bold"                bold="true" />
   <style name="def:emphasis"                italic="true" />
+  <!-- rocktave notebooks (modules/notebook): the #> results -->
+    <style name="rocktave:result" foreground="#B8F28A" background="#10241a"/>
 </style-scheme>

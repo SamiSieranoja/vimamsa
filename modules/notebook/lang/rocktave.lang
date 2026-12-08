@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  rocktave notebooks (modules/notebook): the code is Ruby, results are the
+  "#> " lines that running a cell writes, and other "#" lines are comments.
+  Chosen by the header on the first line ("# rocktave", or a #! line that
+  runs rcalc.rb), not by the file name.
+  The class attributes let tests ask which part a char is in.
+-->
+<language id="rocktave" name="rocktave notebook" version="2.0" _section="Scientific">
+  <metadata>
+    <property name="line-comment-start">#</property>
+  </metadata>
+
+  <styles>
+    <style id="header"      name="Header"           map-to="def:preprocessor"/>
+    <style id="result-mark" name="Result mark (#>)" map-to="def:comment"/>
+    <style id="result"      name="Result"           map-to="def:constant"/>
+    <style id="error"       name="Error result"     map-to="def:error"/>
+  </styles>
+
+  <definitions>
+    <context id="header" style-ref="header" first-line-only="true" class="rocktave-header">
+      <match>^(#!?\s*rocktave\b|#!.*\brcalc(\.rb)?\b).*$</match>
+    </context>
+
+    <!-- "#> NameError: ..." -->
+    <context id="error-result" class="rocktave-result">
+      <match>^(#&gt;) ([A-Z]\w*(Error|Exception|Interrupt)\b.*)$</match>
+      <include>
+        <context sub-pattern="1" style-ref="result-mark"/>
+        <context sub-pattern="2" style-ref="error"/>
+      </include>
+    </context>
+
+    <context id="result" class="rocktave-result">
+      <match>^(#&gt;)( .*)?$</match>
+      <include>
+        <context sub-pattern="1" style-ref="result-mark"/>
+        <context sub-pattern="2" style-ref="result"/>
+      </include>
+    </context>
+
+    <!-- At the same place the first one listed wins: results before Ruby's
+         comments -->
+    <context id="rocktave" class="no-spell-check">
+      <include>
+        <context ref="header"/>
+        <context ref="error-result"/>
+        <context ref="result"/>
+        <context ref="ruby:ruby"/>
+      </include>
+    </context>
+  </definitions>
+</language>

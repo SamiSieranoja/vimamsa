@@ -32,5 +32,7 @@
   <style name="def:hyperlink"                foreground="lightblue" bold="true" />
   <style name="def:bold"                bold="true" />
   <style name="def:emphasis"                italic="true" />
+  <!-- rocktave notebooks (modules/notebook): the #> results -->
+	<style name="rocktave:result" foreground="#B8F28A" background="#1e3324"/>
 </style-scheme>
 
