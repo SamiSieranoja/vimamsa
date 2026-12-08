@@ -18,7 +18,11 @@ Goal:
 
 ## Current state (checked 2026-11-29)
 
-Done: the audio playback extraction (section 7 C, 2026-11-24, `86ef9be`). Nothing
+Done: the audio playback extraction (section 7 C, 2026-11-24, `86ef9be`). Also done
+(2026-12-08, `c79754d`): a help page per module, `modules/<name>/help.txt` (what it
+does, setup, keys, settings), shown from Help ▸ Modules and from a Help button on
+each module row; the Modules dialog can show these pages instead of new `usage:` /
+`requirements:` text. Nothing
 else is started; act next on step 1 of "Implementation order".
 
 - `lib/vimamsa/gui_settings.rb`

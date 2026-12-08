@@ -612,6 +612,9 @@ clean-system AppImage runs. Plan: `doc/vm_snapshots_plan.md`.
 
 Format: `- **Item title** (2026-MM-DD, `abc1234`[..`def5678`]): one or two lines on what was changed.`
 
+- **Module help pages** (2026-12-08, `c79754d`): `modules/<name>/help.txt` for every
+  module (setup, keys, settings), readable before the module is enabled: Help ▸ Modules,
+  `⟦help:module/<name>⟧`, and a Help button per module in Settings ▸ Preferences ▸ Modules.
 - **Calculation notebook module** (2026-12-08, `4da7392`): `modules/notebook`, Jupyter-style
   cells (blocks between blank lines) evaluated with rocktave, results as `#> ` lines;
   a session per buffer; `, x x` / `, x a` / `, x c` / `, x r`. No core changes.
