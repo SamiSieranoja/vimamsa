@@ -19,7 +19,8 @@ Gem::Specification.new do |spec|
   # spec.files         = Dir["{ext}/**/*"]
 
   spec.bindir        = "exe"
-  spec.executables   = spec.files.grep(%r{^exe/}) { |f| File.basename(f) }
+  # exe/run_tests.rb is for development (ruby exe/run_tests.rb), not a command
+  spec.executables   = ["vimamsa"]
   spec.require_paths = ["lib","ext"]
   spec.required_ruby_version = ">= 3.2"
 
