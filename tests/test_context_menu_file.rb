@@ -108,6 +108,41 @@ class TestContextMenuFile < VmaTest
     end
   end
 
+  # ⟦book/book.pdf⟧: a link to a file the editor does not open (Enter, and
+  # "Open link" of the right-click menu)
+  def test_hpt_link_to_binary_file_opens_externally
+    Dir.mktmpdir do |dir|
+      Dir.mkdir("#{dir}/book")
+      File.binwrite("#{dir}/book/book.pdf", "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n\xFF\xFEbinary".b)
+      File.write("#{dir}/n.txt", "see ⟦book/book.pdf⟧ here\n")
+      b = open_new_file("#{dir}/n.txt")
+      opened = []
+      orig = Vimamsa.instance_method(:open_with_default_program)
+      Vimamsa.send(:define_method, :open_with_default_program) { |p| opened << p }
+      begin
+        drain_idle
+        b.set_pos(8)
+        b.cur_nonwhitespace_word_action
+        drain_idle
+        assert_eq ["#{dir}/book/book.pdf"], opened
+        assert_eq b, vma.buf
+
+        r = b.view.get_iter_location(b.view.buffer.get_iter_at_offset(8))
+        x, y = b.view.buffer_to_window_coords(:widget, r.x + 2, r.y + 2)
+        b.view.show_context_menu(x, y)
+        drain_idle
+        menu_labels(b.view)
+        vma.gui.app.lookup_action("ctx_open_link").activate(nil)
+        drain_idle
+        assert_eq 2, opened.size
+        assert_eq b, vma.buf
+      ensure
+        Vimamsa.send(:define_method, :open_with_default_program, orig)
+        vma.buffers.close_buffer(b.id)
+      end
+    end
+  end
+
   def test_gf_opens_binary_file_externally
     Dir.mktmpdir do |dir|
       File.binwrite("#{dir}/foobar.pdf", "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n\xFF\xFEbinary".b)

@@ -33,8 +33,10 @@ def hpt_check_cur_word(w)
             message "Audio playback needs the Audio Playback module (Settings ▸ Modules)"
           end
         else
-          if !file_is_text_file(fn)
-            message "Not text file #{fn}"
+          # ⟦book/book.pdf⟧, ⟦pics/⟧: not for the editor, open externally
+          if File.directory?(fn) || !file_is_text_file(fn)
+            message "Opening #{fn} with the default program"
+            open_with_default_program(fn)
             return nil
           end
           message "HPT opening file #{fn}"
