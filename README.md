@@ -25,7 +25,7 @@ the editor needs are inside it).
    the latest release (each release also has the file with its version in
    the name, e.g. Vimamsa-0.1.28-x86_64.AppImage: [Releases](https://github.com/SamiSieranoja/vimamsa/releases)).
 2. Make it executable and run it:
-   ```
+   ```bash
    chmod +x Vimamsa-x86_64.AppImage
    ./Vimamsa-x86_64.AppImage [file]
    ```
@@ -46,7 +46,7 @@ can run.
 The AppImage is built by [GitHub Actions](.github/workflows/appimage.yml) from the
 tagged source. To check that a downloaded file came from this repository's build
 (needs the [GitHub CLI](https://cli.github.com/)):
-```
+```bash
 gh attestation verify Vimamsa-x86_64.AppImage --repo SamiSieranoja/vimamsa
 ```
 
@@ -57,23 +57,24 @@ Requirements:
  - GTK 4
 
 On Ubuntu (24.04):
-```
+```bash
 sudo apt install ruby-dev build-essential pkg-config \
   libgtk-4-dev libgtksourceview-5-dev libvte-2.91-gtk4-dev \
   libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 sudo gem install vimamsa
 ```
 
-Run:
-```
-vimamsa
+On macOS (with [Homebrew](https://brew.sh/)):
+```bash
+brew install gtk4 ruby
+gem install vimamsa
 ```
 
 ### Other install options
 
 Install from sources:
 
-```
+```bash
 git clone https://github.com/SamiSieranoja/vimamsa.git
 cd vimamsa
 gem build vimamsa.gemspec 
@@ -82,28 +83,28 @@ sudo gem install ./vimamsa-0.1.*.gem
 ```
 
 ## Run
-```
+```bash
 vimamsa
 ```
 
 Install packages for optional features:
-```
+```bash
 sudo apt install ack-grep clang-format
 ```
 
 To edit git commit messages in vimamsa, save and close the buffer when done
 (`vimamsa --wait` returns when the file's buffer is closed):
-```
+```bash
 git config --global core.editor "vimamsa --wait"
 ```
 
-For customization, edit ~/.config/vimamsa/custom.rb (Settings ▸ Customize).
+For customization, edit `~/.config/vimamsa/custom.rb` (Settings ▸ Customize).
 
 Vimamsa keeps the files you edit (custom.rb, settings.rb, styles, bookmarks,
-named macros) in ~/.config/vimamsa, and the files it generates (session,
-histories, file index, backups, crash reports) in ~/.local/share/vimamsa
+named macros) in `~/.config/vimamsa`, and the files it generates (session,
+histories, file index, backups, crash reports) in `~/.local/share/vimamsa`
 (`$XDG_CONFIG_HOME` / `$XDG_DATA_HOME` if set). `--user-dir DIR` puts both in
-DIR. Files of older versions in ~/.vimamsa or ~/.config/vimamsa are moved to
+DIR. Files of older versions in `~/.vimamsa` or `~/.config/vimamsa` are moved to
 their new places at the first start.
 
 ## Demo
@@ -141,7 +142,7 @@ lib/vimamsa/key_bindings_vimlike.rb. You can switch the scheme in Settings
 Keys that work much like in Vim:
 
 In Command mode:
-```
+```text
 h j k l w b e W B E 0 ^ $ gg G <count>G f F t T ; * / n N : gf g;
 i a A I o J p P D Y S u ctrl-r . x ~ r<char> R v m<char> '<char> `<char>
 q<char> @<char> "<char> ctrl-f ctrl-b ctrl-d ctrl-u ctrl-a
@@ -150,7 +151,7 @@ Operators `d c y gU gu g~ > <` combine with the motions above and with text
 objects (`iw aw i( a" it ...`), e.g. `d w`, `c i w`, `y y`, `> >`.
 
 In Visual mode:
-```
+```text
 d x y c J u U ~ gU gu > < iw aw ...
 ```
 
@@ -270,9 +271,9 @@ exits, the buffer keeps its output as text, and every run is saved in
 `~/.local/share/vimamsa/runs`. `, t e` on a button edits it. Action `term.run` runs
 any command this way.
 
-Bindings can be customized in ~/.config/vimamsa/custom.rb.
+Bindings can be customized in `~/.config/vimamsa/custom.rb`.
 For example, to bind ctrl-n to action "create new file":
-```
+```ruby
 bindkey 'C ctrl-n', 'buf.new'
 ```
 
@@ -281,7 +282,7 @@ modules are initialized, so that the settings it makes (cnf.\*) are visible to
 them. Modes that are created by modules (e.g. "fexp" for the file selector,
 "grep") do not exist yet at that point; bindings for those go in an optional
 function `hook_custom_after_init`, which is called after everything is loaded:
-```
+```ruby
 def hook_custom_after_init
   bindkey 'fexp , x', :my_action
 end
